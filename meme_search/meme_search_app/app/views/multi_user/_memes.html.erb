@@ -1,0 +1,17 @@
+<% if memes.empty? %>
+  <p>No memes found.</p>
+<% else %>
+  <ul>
+    <% memes.each do |meme| %>
+      <li>
+        <%= link_to library_media_path(meme) do %>
+          <%= image_tag library_media_path(meme), alt: meme.name, loading: "lazy", width: 200 %>
+        <% end %>
+        <p><%= meme.description.presence || meme.name %></p>
+        <% if local_assigns[:writable_album] %>
+          <%= button_to "Remove from album", remove_item_album_path(writable_album, image_core_id: meme.id), method: :delete %>
+        <% end %>
+      </li>
+    <% end %>
+  </ul>
+<% end %>

@@ -8,7 +8,18 @@ fi
 # If running the Rails server or job worker then create or migrate the database.
 if { [ "${1}" == "./bin/rails" ] && [ "${2}" == "server" ]; } || [ "${1}" == "./bin/jobs" ]; then
   # Prepare the database (create, migrate, seed, etc.)
-  ./bin/rails db:prepare
+  for attempt in 1 2 3 4 5; do
+    if ./bin/rails db:prepare; then
+      break
+    else
+      status=$?
+    fi
+    if [ "$attempt" -eq 5 ]; then
+      exit "$status"
+    fi
+    echo "Database preparation failed (attempt $attempt of 5). Retrying in 2 seconds." >&2
+    sleep 2
+  done
 fi
 
 exec "${@}"

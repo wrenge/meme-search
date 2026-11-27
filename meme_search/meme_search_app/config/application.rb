@@ -31,5 +31,12 @@ module MemeSearch
     end
 
     config.active_job.queue_adapter = :solid_queue
+    if ENV["MEME_SEARCH_MULTI_USER"] == "true"
+      if Rails.env.production? && ENV["SECRET_KEY_BASE"].to_s.bytesize < 64
+        raise "Set a strong, persistent SECRET_KEY_BASE for multi-user mode."
+      end
+      config.public_file_server.enabled = false
+      config.session_store :cookie_store, key: "_meme_search_library", secure: Rails.env.production?, same_site: :lax
+    end
   end
 end

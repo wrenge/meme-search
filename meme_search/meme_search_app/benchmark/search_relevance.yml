@@ -1,0 +1,14 @@
+# Copy this file, replace the samples with your own, and set template_only to false.
+# Paths are relative to public/memes and must include the library directory.
+# Run from the Rails app with bin/rails search:relevance DATASET=/path/to/dataset.yml K=10.
+version: 2
+template_only: true
+cases:
+  - query: "production incident"
+    mode: keyword
+    expected:
+      - path: "work/reactions/incident.gif"
+  - query: "a cat surprised by its own reflection"
+    mode: vector
+    expected:
+      - id: 123

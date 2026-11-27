@@ -6,6 +6,7 @@ class ImageCoresController < ApplicationController
   rate_limit to: 20, within: 1.minute, only: [ :search ], with: -> { redirect_to root_path, alert: "Too many requests. Please try again" }
   before_action :set_image_core, only: %i[ show edit update destroy generate_description ]
   skip_before_action :verify_authenticity_token, only: [ :description_receiver, :status_receiver ]
+  skip_before_action :redirect_legacy_pages, only: [ :description_receiver, :status_receiver ]
 
   def status_receiver
     attempt = verified_callback_attempt
@@ -273,11 +274,11 @@ class ImageCoresController < ApplicationController
     @query = search_params["query"]
     @checkbox_value = search_params["checkbox_value"]
     if @checkbox_value == "0" # keyword
-      @query = remove_stopwords(@query)
-      @image_cores = ImageCore.search_any_word(@query).limit(10) || []
+      @query = MemeSearchQuery.remove_stopwords(@query)
+      @image_cores = MemeSearchQuery.keyword(@query)
     end
     if @checkbox_value == "1" # vector
-      @image_cores = vector_search(@query)
+      @image_cores = MemeSearchQuery.vector(@query)
     end
 
     # filter search results via selected tags
@@ -461,13 +462,6 @@ class ImageCoresController < ApplicationController
       image_cores
     end
 
-    def vector_search(query)
-      query_embedding = ImageEmbedding.new({ image_core_id: ImageCore.first.id, snippet: query })
-      query_embedding.compute_embedding
-      results = query_embedding.get_neighbors.map { |item| item.image_core_id }.uniq.map { |image_core_id| ImageCore.find(image_core_id) }
-      results
-    end
-
     # Use callbacks to share common setup or constraints between actions.
     def set_image_core
       @image_core = ImageCore.find(params[:id])
@@ -521,15 +515,6 @@ class ImageCoresController < ApplicationController
         callback_token: data[:callback_token]
       )
     end
-
-  def remove_stopwords(input_string)
-    stopwords = %w[a i me my myself we our ours ourselves you your yours yourself yourselves he him his himself she her hers herself it its itself they them their theirs themselves what which who whom this that these those am is are was were be been being have has had having do does did doing a an the and but if or as until while of at by for with above below to from up down in out on off over under how all any both each few more most other some such no nor not only own same so than too very s]
-
-    words = input_string.split
-    filtered_words = words.reject { |word| stopwords.include?(word.downcase) }
-
-    filtered_words.join(" ")
-  end
 
   def search_params
     permitted_params = params.permit([ :query, :checkbox_value, :authenticity_token, :source, :controller, :action, :selected_tag_names, search_tags: [ :tag ] ])

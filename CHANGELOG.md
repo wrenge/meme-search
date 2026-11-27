@@ -2,6 +2,14 @@
 
 All notable changes to this project will be documented in this file.
 
+## [2.3.0]
+
+- Added opt-in OIDC sign-in for Synology DSM and Keycloak. Administrators create accounts, assign email addresses and roles, and control access.
+- Added private libraries and albums, with read-only or read-write album sharing between users.
+- Added a bootstrap task to assign an existing library to the first administrator.
+- Added Docker startup retries for database preparation.
+- Added an offline search relevance evaluator.
+
 ## [2.0.0] - 2025-11-03
 
 Testing infrastructure and quality improvements:

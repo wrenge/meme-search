@@ -5,9 +5,14 @@ module Api
   # generation. Authenticated via bearer token (see Api::BaseController).
   class MemesController < BaseController
     def create
+      return head :service_unavailable if !MultiUserMode.enabled? && MultiUserMode.previous_installation?
+
       file = params[:file] || Array(params[:files]).first
 
-      result = MemeApiIntake.new(file).call
+      library_user = if MultiUserMode.enabled?
+        LibraryUser.find_by(email: ENV["MEME_SEARCH_BOT_UPLOAD_EMAIL"], enabled: true)
+      end
+      result = MemeApiIntake.new(file, library_user: library_user).call
 
       if result.success?
         render json: {

@@ -1,0 +1,37 @@
+<h1>Library</h1>
+
+<%= form_with url: library_path, method: :get do |form| %>
+  <%= form.label :query, "Search memes" %>
+  <%= form.search_field :query, value: @query, maxlength: 200 %>
+  <%= form.select :mode, [["Keyword", "keyword"], ["Semantic", "vector"]], selected: @mode %>
+  <%= form.submit "Search" %>
+<% end %>
+
+<% if library_user.can_upload? %>
+  <h2>Upload</h2>
+  <%= form_with url: library_upload_path, multipart: true do |form| %>
+    <%= form.label :file, "Image" %>
+    <%= form.file_field :file, accept: "image/jpeg,image/png,image/webp", required: true %>
+    <%= form.submit "Upload" %>
+  <% end %>
+<% end %>
+
+<h2>Albums</h2>
+<ul>
+  <% @albums.each do |album| %>
+    <li><%= link_to album.name, album_path(album) %></li>
+  <% end %>
+</ul>
+<% if library_user.can_upload? %>
+  <%= form_with model: MemeAlbum.new, url: albums_path do |form| %>
+    <%= form.label :name, "Album name" %>
+    <%= form.text_field :name, required: true, maxlength: 100 %>
+    <%= form.submit "Create album" %>
+  <% end %>
+<% end %>
+
+<h2><%= @query.present? ? "Search results" : "Memes" %></h2>
+<%= render "multi_user/memes", memes: @memes %>
+<% if @pagy && @pagy.pages > 1 %>
+  <%== pagy_nav(@pagy) %>
+<% end %>

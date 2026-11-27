@@ -150,7 +150,7 @@ module ImageDescriptionProviders
       end
 
       def data_uri(image_core)
-        path = Rails.root.join("public", "memes", image_core.image_path.name, image_core.name)
+        path = MultiUserMode.media_root.join(image_core.image_path.name, image_core.name)
         raise "Image file not found: #{path}" unless File.file?(path)
 
         "data:#{mime_type(path)};base64,#{Base64.strict_encode64(File.binread(path))}"

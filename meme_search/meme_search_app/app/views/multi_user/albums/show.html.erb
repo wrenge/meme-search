@@ -1,0 +1,30 @@
+<h1><%= @album.name %></h1>
+
+<% if @owned_memes&.any? %>
+  <%= form_with url: add_item_album_path(@album) do |form| %>
+    <%= form.label :image_core_id, "Meme from your library" %>
+    <%= form.collection_select :image_core_id, @owned_memes, :id, :name %>
+    <%= form.submit "Add to album" %>
+  <% end %>
+<% end %>
+
+<%= render "multi_user/memes", memes: @memes, writable_album: (@album if @album.writable_by?(library_user)) %>
+<% if @album.library_user_id == library_user.id && library_user.can_upload? %>
+  <h2>Share album</h2>
+  <%= form_with url: share_album_path(@album) do |form| %>
+    <%= form.label :email, "Approved user's email" %>
+    <%= form.email_field :email, required: true %>
+    <%= form.select :permission, [["Read-only", "ro"], ["Read and write", "rw"]] %>
+    <%= form.submit "Save access" %>
+  <% end %>
+
+  <ul>
+    <% @album.meme_album_shares.includes(:library_user).each do |share| %>
+      <li>
+        <%= share.library_user.email %> (<%= share.permission.upcase %>)
+        <%= button_to "Revoke", unshare_album_path(@album, library_user_id: share.library_user_id), method: :delete %>
+      </li>
+    <% end %>
+  </ul>
+  <%= button_to "Delete album", album_path(@album), method: :delete, form: { onsubmit: "return confirm('Delete this album?')" } %>
+<% end %>

@@ -12,12 +12,15 @@ class MemeApiIntake
     end
   end
 
-  def initialize(file)
+  def initialize(file, library_user: nil)
     @file = file
+    @library_user = library_user
   end
 
   def call
+    return failure("No upload destination is configured") if MultiUserMode.enabled? && !@library_user&.can_upload?
     return failure("No file provided") if @file.blank?
+    return failure("Invalid upload") unless @file.is_a?(ActionDispatch::Http::UploadedFile)
     return failure("File size exceeds maximum allowed (10MB)") if @file.size > MAX_FILE_SIZE
 
     extension = File.extname(@file.original_filename.to_s).downcase
@@ -28,15 +31,11 @@ class MemeApiIntake
     mime_type = Marcel::MimeType.for(@file.tempfile)
     return failure("File content is not a recognized image") unless mime_type&.start_with?("image/")
 
-    image_path = ImagePath.ensure_direct_uploads_path!
-    filename = save_file!
-    image_path.scan_and_update!
-
-    image_core = ImageCore.find_by(image_path: image_path, name: filename)
+    image_core = @library_user ? save_library_upload! : save_legacy_upload!
     return failure("Upload saved but no image record was created") if image_core.nil?
 
     queue_description_generation!(image_core)
-    Result.new(success: true, image_core: image_core, filename: filename)
+    Result.new(success: true, image_core: image_core, filename: image_core.name)
   rescue StandardError => e
     Rails.logger.error "MemeApiIntake failed: #{e.class}: #{e.message}"
     failure(e.message)
@@ -50,6 +49,36 @@ class MemeApiIntake
 
   def upload_dir
     @upload_dir ||= File.join(Rails.root, "public", "memes", "direct-uploads")
+  end
+
+  def save_legacy_upload!
+    image_path = ImagePath.ensure_direct_uploads_path!
+    filename = save_file!
+    image_path.scan_and_update!
+    ImageCore.find_by(image_path: image_path, name: filename)
+  end
+
+  def save_library_upload!
+    directory_name = "direct-uploads/library-#{@library_user.id}"
+    root = MultiUserMode.media_root
+    directory = root.join(directory_name)
+    FileUtils.mkdir_p(directory)
+    raise ArgumentError, "Invalid upload directory" unless directory.realpath == directory
+
+    @library_user.with_lock do
+      path = @library_user.image_paths.find_or_create_by!(name: directory_name)
+      original = sanitize_filename(@file.original_filename.to_s.tr("\\", "/"))
+      extension = File.extname(original)
+      filename = "#{SecureRandom.hex(8)}-#{File.basename(original, extension).first(70)}#{extension}"
+      destination = directory.join(filename)
+      File.open(destination, File::WRONLY | File::CREAT | File::EXCL, 0o640) { |file| IO.copy_stream(@file.tempfile, file) }
+      begin
+        path.image_cores.create!(name: filename)
+      rescue ActiveRecord::ActiveRecordError
+        File.delete(destination)
+        raise
+      end
+    end
   end
 
   def save_file!

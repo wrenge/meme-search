@@ -26,6 +26,7 @@ A table of contents for the remainder of this README:
   - [Building the app locally with Docker](#building-the-app-locally-with-docker)
   - [Running tests](#running-tests)
 - [Discord server](#discord-server)
+- [Optional multi-user mode](#optional-multi-user-mode)
 - [Changelog](#changelog)
 - [Feature requests and contributing](#feature-requests-and-contributing)
 
@@ -462,3 +463,52 @@ flowchart TD
     classDef docker fill:#d1c4e9,stroke:#673ab7,stroke-width:2px,stroke-dasharray: 3 3;
     classDef volume fill:#ffcdd2,stroke:#e53935,stroke-width:2px,stroke-dasharray: 2 2;
 ```
+## Optional multi-user mode
+
+Multi-user mode uses OpenID Connect and an administrator-managed email allowlist.
+An admin creates each account, assigns its email and role, and enables it
+before the first sign-in. Meme Search matches the ID token's `email` claim
+case-insensitively. Sign-in never creates an account.
+
+Set these variables for the fork's local-build Compose configuration:
+
+| Variable | Value |
+| --- | --- |
+| `MEME_SEARCH_MULTI_USER` | `true` |
+| `MEME_SEARCH_RAILS_MEDIA_PATH` | `/rails/storage/memes` |
+| `APP_BIND_ADDRESS` | `127.0.0.1` when an HTTPS reverse proxy runs on the Docker host |
+| `SECRET_KEY_BASE` | A persistent random secret, for example the output of `openssl rand -hex 64` |
+| `MEME_SEARCH_OAUTH_ISSUER` | The HTTPS issuer or its full `/.well-known/openid-configuration` URL |
+| `MEME_SEARCH_OAUTH_CLIENT_ID` and `MEME_SEARCH_OAUTH_CLIENT_SECRET` | Credentials for a confidential OpenID Connect client |
+| `MEME_SEARCH_OAUTH_REDIRECT_URI` | The exact public HTTPS URL ending in `/auth/oidc/callback`, registered with the provider |
+
+For Synology DSM, enable OIDC in SSO Server, create a dedicated OIDC application,
+and copy its Well-known URL and application credentials. For Keycloak, use the
+realm issuer and enable Client authentication and Standard flow.
+
+Use a trusted issuer whose email claims are controlled by administrators or a
+trusted directory. The provider must return the email in the ID token. Meme
+Search uses the `email` claim and ignores `email_verified`.
+
+Back up the database and existing media before changing modes. Update any
+custom Rails mounts for both the web and worker containers to use
+`/rails/storage/memes` instead of `/rails/public/memes`. Keep the generator's
+mount paths and source directories as they are. Configure HTTPS before sign-in.
+
+```sh
+docker compose -f docker-compose-local-build.yml up -d --build
+docker compose -f docker-compose-local-build.yml exec -e EMAIL=owner@example.com meme_search bin/rails multi_user:bootstrap
+```
+
+Bootstrap approves the first admin and assigns the existing directories to
+their private library. Sign in as that admin and use **Manage users** to
+approve more email addresses or disable users. Roles are `readonly`, `upload`,
+and `admin`. Album owners can grant RO or RW per approved email. RW allows a
+user with upload permission to contribute their own memes and remove album
+items. Removing an album item leaves the original in its owner's library.
+
+To keep the bot upload endpoint active, set `MEME_SEARCH_API_TOKEN` and
+`MEME_SEARCH_BOT_UPLOAD_EMAIL` to an approved upload-capable account. In
+multi-user mode, the authenticated library UI replaces the original web UI.
+Keep media outside any reverse proxy document root. To return to single-user
+mode, restore the pre-migration database and storage configuration.

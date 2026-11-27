@@ -12,6 +12,15 @@ services:
     image: ghcr.io/neonwatty/meme_search:latest
     container_name: meme_search
     environment:
+      MEME_SEARCH_MULTI_USER: "${MEME_SEARCH_MULTI_USER:-false}"
+      MEME_SEARCH_MEDIA_ROOT: "${MEME_SEARCH_RAILS_MEDIA_PATH:-/rails/public/memes}"
+      MEME_SEARCH_OAUTH_CLIENT_ID: "${MEME_SEARCH_OAUTH_CLIENT_ID:-}"
+      MEME_SEARCH_OAUTH_ISSUER: "${MEME_SEARCH_OAUTH_ISSUER:-}"
+      MEME_SEARCH_OAUTH_CLIENT_SECRET: "${MEME_SEARCH_OAUTH_CLIENT_SECRET:-}"
+      MEME_SEARCH_OAUTH_REDIRECT_URI: "${MEME_SEARCH_OAUTH_REDIRECT_URI:-}"
+      MEME_SEARCH_BOT_UPLOAD_EMAIL: "${MEME_SEARCH_BOT_UPLOAD_EMAIL:-}"
+      MEME_SEARCH_API_TOKEN: "${MEME_SEARCH_API_TOKEN:-}"
+      SECRET_KEY_BASE: "${SECRET_KEY_BASE:-password}"
       DATABASE_URL: "postgres://postgres:postgres@meme-search-db:5432/meme_search"
       IMAGE_DESCRIPTION_PROVIDER: "${IMAGE_DESCRIPTION_PROVIDER:-local}"
       OPENAI_API_BASE_URL: "${OPENAI_API_BASE_URL:-}"
@@ -22,15 +31,15 @@ services:
       LLM_PROMPTS_PATH: "${LLM_PROMPTS_PATH:-}"
       LLM_MAX_TOKENS: "${LLM_MAX_TOKENS:-}"
     ports:
-      - "${APP_PORT:-3000}:3000" # <--  adjust to desired local port for this service in your .env file
+      - "${APP_BIND_ADDRESS:-0.0.0.0}:${APP_PORT:-3000}:3000"
     depends_on:
       meme_search_uploads_setup:
         condition: service_completed_successfully
       meme_search_db:
         condition: service_healthy
     volumes: # <-- any additional meme directory must be mounted here - and placed in the /rails/public/memes directory in the container (see example below)
-      - ./meme_search/memes/:/rails/public/memes # <-- example meme directory from the repository
-      - ${MEME_SEARCH_DIRECT_UPLOADS_PATH:-./meme_search/direct-uploads}:/rails/public/memes/direct-uploads # <-- REQUIRED: directory for drag-and-drop uploads
+      - ./meme_search/memes/:${MEME_SEARCH_RAILS_MEDIA_PATH:-/rails/public/memes}
+      - ${MEME_SEARCH_DIRECT_UPLOADS_PATH:-./meme_search/direct-uploads}:${MEME_SEARCH_RAILS_MEDIA_PATH:-/rails/public/memes}/direct-uploads
       - ${MEME_SEARCH_EMBEDDING_MODELS_PATH:-./meme_search/embedding-models}:/rails/models # <-- cache for non-default embedding models (downloaded on first run)
       # - ${LLM_PROMPTS_PATH:-./meme_search/llm_prompts}:/rails/config/llm_prompts  # override baked prompts
       # -  /route/to/my/personal/additional_memes/:/rails/public/memes/additional_memes # <-- personal meme collection - must be placed inside /rails/public/memes in the container
@@ -40,6 +49,9 @@ services:
     container_name: meme_search_jobs
     command: ./bin/jobs
     environment:
+      MEME_SEARCH_MULTI_USER: "${MEME_SEARCH_MULTI_USER:-false}"
+      MEME_SEARCH_MEDIA_ROOT: "${MEME_SEARCH_RAILS_MEDIA_PATH:-/rails/public/memes}"
+      SECRET_KEY_BASE: "${SECRET_KEY_BASE:-password}"
       DATABASE_URL: "postgres://postgres:postgres@meme-search-db:5432/meme_search"
       IMAGE_DESCRIPTION_PROVIDER: "${IMAGE_DESCRIPTION_PROVIDER:-local}"
       OPENAI_API_BASE_URL: "${OPENAI_API_BASE_URL:-}"
@@ -55,8 +67,8 @@ services:
       meme_search_db:
         condition: service_healthy
     volumes:
-      - ./meme_search/memes/:/rails/public/memes
-      - ${MEME_SEARCH_DIRECT_UPLOADS_PATH:-./meme_search/direct-uploads}:/rails/public/memes/direct-uploads
+      - ./meme_search/memes/:${MEME_SEARCH_RAILS_MEDIA_PATH:-/rails/public/memes}
+      - ${MEME_SEARCH_DIRECT_UPLOADS_PATH:-./meme_search/direct-uploads}:${MEME_SEARCH_RAILS_MEDIA_PATH:-/rails/public/memes}/direct-uploads
       - ${MEME_SEARCH_EMBEDDING_MODELS_PATH:-./meme_search/embedding-models}:/rails/models
       # - ${LLM_PROMPTS_PATH:-./meme_search/llm_prompts}:/rails/config/llm_prompts  # override baked prompts
 

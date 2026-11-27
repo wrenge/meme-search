@@ -21,6 +21,7 @@ class ImagePath < ApplicationRecord
   validates :scan_frequency_minutes, inclusion: { in: SCAN_FREQUENCIES.keys }, allow_nil: true
 
   has_many :image_cores, dependent: :destroy
+  belongs_to :library_user, optional: true
   has_many :image_tags, through: :image_cores
 
   validate :valid_dir
@@ -105,8 +106,7 @@ class ImagePath < ApplicationRecord
     def valid_dir
       return if self.name.blank?
 
-      base_dir = Dir.getwd
-      full_path = base_dir + "/public/memes/" + self.name
+      full_path = MultiUserMode.media_root.join(self.name)
       puts full_path
       unless File.directory?(full_path)
         self.errors.add :name, message: "The input path - #{self.name} - is not a valid subdirectory in /public/memes"
@@ -117,8 +117,7 @@ class ImagePath < ApplicationRecord
     end
 
   def list_files_in_directory
-    base_dir = Dir.getwd
-    full_path = base_dir + "/public/memes/" + self.name
+    full_path = MultiUserMode.media_root.join(self.name)
 
     # Return early if directory doesn't exist
     unless File.directory?(full_path)

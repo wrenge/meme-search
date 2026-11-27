@@ -6,8 +6,8 @@ class ImageEmbedding < ApplicationRecord
   has_neighbors :embedding
   before_save :compute_embedding, if: -> { embedding.nil? }
 
-  def get_neighbors
-    nearest_neighbors(:embedding, distance: "cosine").first(10)
+  def get_neighbors(limit = 10)
+    nearest_neighbors(:embedding, distance: "cosine").first(limit)
   end
 
   def compute_embedding

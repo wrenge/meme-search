@@ -1,6 +1,6 @@
 # Helper method to scan an image path directory
 def scan_image_path(image_path)
-  image_dir = Rails.root.join("public", "memes", image_path.name).to_s
+  image_dir = MultiUserMode.media_root.join(image_path.name).to_s
   return unless File.directory?(image_dir)
 
   puts "  Scanning #{image_path.name}..."
@@ -25,9 +25,8 @@ def scan_image_path(image_path)
 end
 
 # create image_path record for example_memes_1 directory
-base_dir = Dir.getwd
 example_memes_subdir = "example_memes_1"
-example_dir = base_dir + "/public/memes/" + example_memes_subdir
+example_dir = MultiUserMode.media_root.join(example_memes_subdir)
 if File.directory?(example_dir)
   examples_path = ImagePath.find_or_create_by!(name: example_memes_subdir)
   # Scan the directory to create ImageCore records
@@ -35,9 +34,8 @@ if File.directory?(example_dir)
 end
 
 # create image_path for memes in example_memes_2 directory
-base_dir = Dir.getwd
 example_memes_subdir = "example_memes_2"
-example_dir = base_dir + "/public/memes/" + example_memes_subdir
+example_dir = MultiUserMode.media_root.join(example_memes_subdir)
 if File.directory?(example_dir)
   examples_path = ImagePath.find_or_create_by!(name: example_memes_subdir)
   # Scan the directory to create ImageCore records

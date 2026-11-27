@@ -1,0 +1,165 @@
+require "test_helper"
+
+class MultiUserAccessTest < ActionDispatch::IntegrationTest
+  ISSUER = "https://sso.example.test/realms/home"
+  TOKEN_URL = "#{ISSUER}/protocol/openid-connect/token"
+  AUTH_URL = "#{ISSUER}/protocol/openid-connect/auth"
+  CALLBACK = "/auth/oidc/callback"
+
+  setup do
+    @configuration = {
+      "MEME_SEARCH_MULTI_USER" => "true",
+      "MEME_SEARCH_OAUTH_CLIENT_ID" => "memo-client",
+      "MEME_SEARCH_OAUTH_CLIENT_SECRET" => "test-secret",
+      "MEME_SEARCH_OAUTH_ISSUER" => ISSUER,
+      "MEME_SEARCH_OAUTH_REDIRECT_URI" => "https://search.example.test#{CALLBACK}"
+    }
+    @previous = @configuration.keys.to_h { |key| [key, ENV[key]] }
+    ENV.update(@configuration)
+    stub_discovery(ISSUER, AUTH_URL, TOKEN_URL)
+  end
+
+  teardown do
+    ENV.update(@previous)
+  end
+
+  test "unknown OIDC emails do not create an account" do
+    assert_no_difference "LibraryUser.count" do
+      sign_in("unknown@example.com")
+    end
+    assert_redirected_to sign_in_path
+  end
+
+  test "DSM email without a verification claim matches only an approved account" do
+    issuer = "https://dsm.example.test:8843/webman/sso"
+    auth_url = "#{issuer}/authorize"
+    token_url = "#{issuer}/token"
+    ENV["MEME_SEARCH_OAUTH_ISSUER"] = "#{issuer}/.well-known/openid-configuration"
+    stub_discovery(issuer, auth_url, token_url)
+
+    assert_no_difference "LibraryUser.count" do
+      sign_in("reader@example.com", issuer: issuer, auth_url: auth_url, token_url: token_url)
+    end
+    assert_redirected_to sign_in_path
+
+    LibraryUser.create!(email: "reader@example.com", role: "readonly")
+    sign_in("READER@example.com", issuer: issuer, auth_url: auth_url, token_url: token_url)
+    assert_redirected_to library_path
+  end
+
+  test "discovery must identify the configured issuer" do
+    stub_discovery(ISSUER, AUTH_URL, TOKEN_URL, returned_issuer: "https://other.example.test")
+    post sign_in_path
+    assert_redirected_to sign_in_path
+  end
+
+  test "the email verification flag does not affect an approved account" do
+    user = LibraryUser.create!(email: "reader@example.com", role: "readonly")
+    sign_in(user.email, overrides: { email_verified: false })
+    assert_redirected_to library_path
+  end
+
+  test "disabled accounts cannot sign in" do
+    user = LibraryUser.create!(email: "reader@example.com", role: "readonly", enabled: false)
+    sign_in(user.email)
+    assert_redirected_to sign_in_path
+  end
+
+  test "a callback with mismatched state does not exchange the authorization code" do
+    post sign_in_path
+    exchange = stub_request(:post, TOKEN_URL)
+    get CALLBACK, params: { code: "test-code", state: "wrong-state" }
+
+    assert_redirected_to sign_in_path
+    assert_not_requested exchange
+  end
+
+  test "rejects OIDC tokens from another issuer or client and tokens with a stale nonce" do
+    user = LibraryUser.create!(email: "reader@example.com", role: "readonly")
+    [{ iss: "https://sso.example.test/realms/other" }, { aud: "another-client" },
+      { nonce: "wrong-nonce" }, { exp: 1.minute.ago.to_i }].each do |claims|
+      sign_in(user.email, overrides: claims)
+      assert_redirected_to sign_in_path
+    end
+  end
+
+  test "unrelated libraries are private and readonly caps a write grant" do
+    owner = LibraryUser.create!(email: "owner@example.com", role: "upload")
+    reader = LibraryUser.create!(email: "reader@example.com", role: "readonly")
+    image_paths(:one).update_columns(library_user_id: owner.id)
+    meme = image_cores(:one)
+    album = owner.meme_albums.create!(name: "Shared")
+    album.meme_album_items.create!(image_core: meme)
+
+    sign_in("READER@example.com")
+    assert_redirected_to library_path
+    get library_media_path(meme)
+    assert_response :not_found
+    get library_path, params: { query: "this image says all the fucks" }
+    assert_select "img", count: 0
+    get image_core_path(meme)
+    assert_response :not_found
+
+    album.meme_album_shares.create!(library_user: reader, permission: "rw")
+    get album_path(album)
+    assert_response :success
+    assert_select "img", count: 1
+    delete remove_item_album_path(album, image_core_id: meme.id)
+    assert_response :forbidden
+
+    reader.update!(enabled: false)
+    get library_path
+    assert_redirected_to sign_in_path
+  end
+
+  test "a writable share allows removing an album item while keeping the original" do
+    owner = LibraryUser.create!(email: "owner@example.com", role: "upload")
+    editor = LibraryUser.create!(email: "editor@example.com", role: "upload")
+    image_paths(:one).update_columns(library_user_id: owner.id)
+    meme = image_cores(:one)
+    album = owner.meme_albums.create!(name: "Shared")
+    album.meme_album_items.create!(image_core: meme)
+    share = album.meme_album_shares.create!(library_user: editor, permission: "ro")
+    sign_in(editor.email)
+
+    delete remove_item_album_path(album, image_core_id: meme.id)
+    assert_response :forbidden
+
+    share.update!(permission: "rw")
+    assert_no_difference "ImageCore.count" do
+      assert_difference "MemeAlbumItem.count", -1 do
+        delete remove_item_album_path(album, image_core_id: meme.id)
+      end
+    end
+    assert_redirected_to album_path(album)
+    get library_media_path(meme)
+    assert_response :not_found
+  end
+
+  private
+
+  def stub_discovery(issuer, auth_url, token_url, returned_issuer: issuer)
+    stub_request(:get, "#{issuer}/.well-known/openid-configuration").to_return(body: {
+      issuer: returned_issuer, authorization_endpoint: auth_url, token_endpoint: token_url,
+      token_endpoint_auth_methods_supported: ["client_secret_post"]
+    }.to_json)
+  end
+
+  def sign_in(email, overrides: {}, issuer: ISSUER, auth_url: AUTH_URL, token_url: TOKEN_URL)
+    post sign_in_path
+    redirect = URI(response.location)
+    assert_equal auth_url, redirect.dup.tap { |uri| uri.query = nil }.to_s
+    flow = URI.decode_www_form(redirect.query).to_h
+    assert_equal "S256", flow.fetch("code_challenge_method")
+    claims = {
+      iss: issuer, aud: "memo-client", sub: "oidc-account", nonce: flow.fetch("nonce"),
+      exp: 5.minutes.from_now.to_i, iat: Time.current.to_i, email: email
+    }.merge(overrides)
+    header = Base64.urlsafe_encode64({ alg: "RS256" }.to_json, padding: false)
+    payload = Base64.urlsafe_encode64(claims.to_json, padding: false)
+    stub_request(:post, token_url)
+      .with { |request| URI.decode_www_form(request.body).to_h.fetch("code_verifier").present? }
+      .to_return(body: { id_token: "#{header}.#{payload}.test-signature" }.to_json)
+    get CALLBACK, params: { code: "test-code", state: flow.fetch("state") }
+  end
+end

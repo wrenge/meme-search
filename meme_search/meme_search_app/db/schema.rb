@@ -10,7 +10,7 @@
 #
 # It's strongly recommended that you check this file into your version control system.
 
-ActiveRecord::Schema[8.0].define(version: 2026_05_24_001000) do
+ActiveRecord::Schema[8.0].define(version: 2026_11_27_000000) do
   # These are extensions that must be enabled in order to support this database
   enable_extension "pg_catalog.plpgsql"
   enable_extension "vector"
@@ -90,7 +90,9 @@ ActiveRecord::Schema[8.0].define(version: 2026_05_24_001000) do
     t.text "last_scan_error"
     t.boolean "currently_scanning", default: false, null: false
     t.integer "last_scan_duration_ms"
+    t.bigint "library_user_id"
     t.index ["last_scanned_at"], name: "index_image_paths_on_last_scanned_at"
+    t.index ["library_user_id"], name: "index_image_paths_on_library_user_id"
     t.index ["name"], name: "index_image_paths_on_name", unique: true
     t.index ["scan_frequency_minutes"], name: "index_image_paths_on_scan_frequency_minutes"
   end
@@ -242,12 +244,60 @@ ActiveRecord::Schema[8.0].define(version: 2026_05_24_001000) do
     t.index ["name"], name: "index_tag_names_on_name", unique: true
   end
 
+  create_table "library_users", force: :cascade do |t|
+    t.string "email", null: false
+    t.string "role", null: false
+    t.boolean "enabled", default: true, null: false
+    t.integer "session_version", default: 0, null: false
+    t.datetime "created_at", null: false
+    t.datetime "updated_at", null: false
+    t.index ["email"], name: "index_library_users_on_email", unique: true
+    t.check_constraint "email::text = lower(btrim(email::text))", name: "library_users_normalized_email"
+    t.check_constraint "role::text = ANY (ARRAY['readonly'::character varying, 'upload'::character varying, 'admin'::character varying]::text[])", name: "library_users_valid_role"
+  end
+
+  create_table "meme_albums", force: :cascade do |t|
+    t.bigint "library_user_id", null: false
+    t.string "name", null: false
+    t.datetime "created_at", null: false
+    t.datetime "updated_at", null: false
+    t.index ["library_user_id"], name: "index_meme_albums_on_library_user_id"
+  end
+
+  create_table "meme_album_items", force: :cascade do |t|
+    t.bigint "meme_album_id", null: false
+    t.bigint "image_core_id", null: false
+    t.datetime "created_at", null: false
+    t.datetime "updated_at", null: false
+    t.index ["image_core_id"], name: "index_meme_album_items_on_image_core_id"
+    t.index ["meme_album_id"], name: "index_meme_album_items_on_meme_album_id"
+    t.index ["meme_album_id", "image_core_id"], name: "index_meme_album_items_on_meme_album_id_and_image_core_id", unique: true
+  end
+
+  create_table "meme_album_shares", force: :cascade do |t|
+    t.bigint "meme_album_id", null: false
+    t.bigint "library_user_id", null: false
+    t.string "permission", null: false
+    t.datetime "created_at", null: false
+    t.datetime "updated_at", null: false
+    t.index ["library_user_id"], name: "index_meme_album_shares_on_library_user_id"
+    t.index ["meme_album_id"], name: "index_meme_album_shares_on_meme_album_id"
+    t.index ["meme_album_id", "library_user_id"], name: "index_meme_album_shares_on_meme_album_id_and_library_user_id", unique: true
+    t.check_constraint "permission::text = ANY (ARRAY['ro'::character varying, 'rw'::character varying]::text[])", name: "meme_album_shares_valid_permission"
+  end
+
   add_foreign_key "image_cores", "image_paths"
   add_foreign_key "image_description_generation_attempts", "image_cores"
   add_foreign_key "image_description_generation_attempts", "image_description_bulk_operations", on_delete: :nullify
   add_foreign_key "image_embeddings", "image_cores"
+  add_foreign_key "image_paths", "library_users"
   add_foreign_key "image_tags", "image_cores"
   add_foreign_key "image_tags", "tag_names"
+  add_foreign_key "meme_albums", "library_users"
+  add_foreign_key "meme_album_items", "image_cores", on_delete: :cascade
+  add_foreign_key "meme_album_items", "meme_albums", on_delete: :cascade
+  add_foreign_key "meme_album_shares", "library_users"
+  add_foreign_key "meme_album_shares", "meme_albums", on_delete: :cascade
   add_foreign_key "solid_queue_blocked_executions", "solid_queue_jobs", column: "job_id", on_delete: :cascade
   add_foreign_key "solid_queue_claimed_executions", "solid_queue_jobs", column: "job_id", on_delete: :cascade
   add_foreign_key "solid_queue_failed_executions", "solid_queue_jobs", column: "job_id", on_delete: :cascade
