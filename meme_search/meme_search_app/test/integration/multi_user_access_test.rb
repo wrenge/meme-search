@@ -33,7 +33,7 @@ class MultiUserAccessTest < ActionDispatch::IntegrationTest
     assert_select "link[rel=stylesheet][href*='application']"
     assert_select "nav#navbar"
     assert_select "form[action=?][data-turbo=false]", sign_in_path
-    assert_select "a#library_users", count: 0
+    assert_select "#settings_users_tab", count: 0
   end
 
   test "unknown OIDC emails do not create an account" do
@@ -99,8 +99,8 @@ class MultiUserAccessTest < ActionDispatch::IntegrationTest
   test "signed-out visitors are sent to sign-in and see no navigation links" do
     get root_path
     assert_redirected_to sign_in_path
-    post search_items_image_cores_path, params: { query: "bunny", checkbox_value: "0" }, as: :turbo_stream
-    assert_response :unauthorized
+    get root_path, params: { q: "bunny" }
+    assert_redirected_to sign_in_path
     get sign_in_path
     assert_select "#navigation a", count: 0
   end
@@ -115,18 +115,17 @@ class MultiUserAccessTest < ActionDispatch::IntegrationTest
     follow_redirect!
 
     assert_response :success
-    assert_select "button#open_filters_button"
-    assert_select "#index_image_cores img", count: own_path.image_cores.count
-    assert_select "#index_image_cores img[src=?]", media_image_core_path(image_cores(:one))
+    assert_select "button#advanced_search_button"
+    assert_select "#masonry_image_cores img", count: own_path.image_cores.count
+    assert_select "#masonry_image_cores img[src=?]", media_image_core_path(image_cores(:one))
     assert_select "a#upload_images"
     assert_select "a#albums"
     assert_select "a#settings"
-    assert_select "a#library_users", count: 0
+    assert_select "#settings_users_tab", count: 0
     assert_select "#current_user_email", text: owner.email
 
-    get search_image_cores_path
-    assert_response :success
     assert_select "select#library_scope_select"
+    assert_select "#user_menu form[action=?] button#sign_out", sign_out_path
     get image_core_path(image_cores(:one))
     assert_response :success
     get edit_image_core_path(image_cores(:one))
@@ -147,7 +146,7 @@ class MultiUserAccessTest < ActionDispatch::IntegrationTest
     assert_response :not_found
     assert_equal "this image has a bunny saying no", foreign.reload.description
 
-    post search_items_image_cores_path, params: { query: "bunny", checkbox_value: "0" }, as: :turbo_stream
+    get root_path, params: { q: "bunny" }
     assert_response :success
     assert_empty media_sources
   end
@@ -163,8 +162,8 @@ class MultiUserAccessTest < ActionDispatch::IntegrationTest
     sign_in("READER@example.com")
     follow_redirect!
     assert_select "a#upload_images", count: 0
-    assert_select "a#settings", count: 0
-    assert_select "#index_image_cores img", count: 0
+    assert_select "a#settings[href=?]", about_path
+    assert_select "#masonry_image_cores img", count: 0
     [ new_image_upload_path, settings_tag_names_path, settings_image_paths_path, settings_image_to_texts_path ].each do |path|
       get path
       assert_response :forbidden, path
@@ -174,14 +173,14 @@ class MultiUserAccessTest < ActionDispatch::IntegrationTest
 
     share = album.meme_album_shares.create!(library_user: reader, permission: "rw")
     get root_path
-    assert_select "#index_image_cores img", count: 1
+    assert_select "#masonry_image_cores img", count: 1
     get image_core_path(meme)
     assert_response :success
     assert_select "#edit_meme, #delete_meme, #meme_more_button", count: 0
     assert_select "#image_core_detail_#{meme.id} form", count: 0
     get album_path(album)
     assert_response :success
-    assert_select "#index_image_cores img", count: 1
+    assert_select "#masonry_image_cores img", count: 1
     delete remove_items_album_path(album), params: { image_core_ids: [ meme.id ] }
     assert_response :forbidden
     get edit_image_core_path(meme)
@@ -280,7 +279,15 @@ class MultiUserAccessTest < ActionDispatch::IntegrationTest
     assert_select "form button#delete_album"
     assert_select "#selection_bar form[action=?]", remove_items_album_path(album)
     assert_select "#share_user_select option[value=?]", friend.id.to_s
-    assert_select "#index_image_cores a[href=?]", image_core_path(image_cores(:one), album_id: album.id)
+    assert_select "#masonry_image_cores a[href=?]", image_core_path(image_cores(:one), album_id: album.id)
+    assert_select "form#meme_search_form[action=?][data-turbo-frame=album_memes]", album_path(album)
+    assert_select "form#picker_meme_search_form[action=?][data-turbo-frame=album_picker]", picker_album_path(album)
+
+    get album_path(album, q: "pills")
+    assert_select "#masonry_image_cores [data-meme-id=?]", image_cores(:two).id.to_s
+    assert_select "#masonry_image_cores [data-meme-id=?]", image_cores(:one).id.to_s, count: 0
+    get album_path(album, q: "zebra")
+    assert_select "#album_no_matches"
 
     get image_core_path(image_cores(:one), album_id: album.id)
     assert_select "#back_to_memes[href=?]", album_path(album)
@@ -416,8 +423,8 @@ class MultiUserAccessTest < ActionDispatch::IntegrationTest
     end
 
     get root_path, params: { scope: "all_albums" }
-    assert_select "#index_image_cores img", count: 1
-    assert_select "#index_image_cores img[src=?]", media_image_core_path(owned)
+    assert_select "#masonry_image_cores img", count: 1
+    assert_select "#masonry_image_cores img[src=?]", media_image_core_path(owned)
   end
 
   test "admins manage users from the list and details pages" do
@@ -427,6 +434,8 @@ class MultiUserAccessTest < ActionDispatch::IntegrationTest
 
     get library_users_path
     assert_response :success
+    assert_select "#settings_tabs a#settings_users_tab[href=?]", library_users_path
+    assert_select "#settings_tabs a#settings_about_tab[href=?]", about_path
     assert_select "#library_user_#{member.id} a[href=?]", library_user_path(member)
     get library_user_path(member)
     assert_response :success
@@ -569,14 +578,13 @@ class MultiUserAccessTest < ActionDispatch::IntegrationTest
   end
 
   def search(checkbox_value, scope)
-    post search_items_image_cores_path, params: { query: "banana", checkbox_value: checkbox_value, scope: scope }, as: :turbo_stream
+    get root_path, params: { q: "banana", mode: (checkbox_value == "1" ? "vector" : nil), scope: scope }.compact
     assert_response :success
   end
 
-  # Image sources in the list view of a turbo-stream search response.
+  # Image sources in the meme grid of the main view.
   def media_sources
-    list = response.body[/id="search_list_image_cores".*?id="search_grid_image_cores"/m].to_s
-    list.scan(%r{src="([^"]+/media)"}).flatten.sort
+    css_select("#masonry_image_cores img").map { |img| img["src"] }.select { |src| src.end_with?("/media") }.sort
   end
 
   def with_env(values)

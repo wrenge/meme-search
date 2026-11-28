@@ -1,4 +1,4 @@
-<div class="w-full" data-controller="view-switcher selection dialog">
+<div class="w-full" data-controller="selection dialog">
   <!-- Top bar -->
   <div class="w-full max-w-5xl mx-auto mb-4 flex flex-wrap items-center justify-between gap-3" id="album_toolbar">
     <div class="flex items-center gap-2 min-w-0">
@@ -7,7 +7,7 @@
         <h1 class="text-3xl font-bold truncate bg-gradient-to-r from-indigo-600 to-purple-600 bg-clip-text text-transparent dark:from-indigo-400 dark:to-purple-400"><%= @album.name %></h1>
         <p class="text-sm text-gray-600 dark:text-gray-400">
           <%= @owner ? "Your album" : "Shared by #{@album.library_user.email}" %>
-          · <%= pluralize(@memes.size, "meme") %>
+          · <%= pluralize(@meme_count, "meme") %>
         </p>
       </div>
     </div>
@@ -25,6 +25,10 @@
     </div>
   </div>
 
+  <div class="mb-4">
+    <%= render "image_cores/search_bar", url: album_path(@album), frame: "album_memes", turbo_action: "advance" %>
+  </div>
+
   <% if @writable %>
     <%= render "shared/selection_bar" do %>
       <%= icon_button_to "image-minus", "Remove from album", remove_items_album_path(@album), method: :delete,
@@ -33,13 +37,17 @@
     <% end %>
   <% end %>
 
-  <% if @memes.present? %>
-    <div class="flex justify-center mb-6">
-      <%= render "image_cores/view_switcher_button" %>
+  <%= turbo_frame_tag "album_memes", target: "_top", class: "block w-full" do %>
+    <% if @memes.any? %>
+      <%= render "image_cores/meme_views", memes: @memes, selectable: @writable, link_params: { album_id: @album.id } %>
+    <% elsif @meme_count.zero? %>
+      <p class="mt-8 text-center text-gray-600 dark:text-gray-400" id="album_empty">This album is empty.</p>
+    <% else %>
+      <p class="mt-8 text-center text-gray-600 dark:text-gray-400" id="album_no_matches">No memes in this album match your search.</p>
+    <% end %>
+    <div class="pagy-nav flex py-5 justify-center">
+      <%== pagy_nav(@pagy) if @pagy.pages > 1 %>
     </div>
-    <%= render "image_cores/meme_views", memes: @memes, selectable: @writable, link_params: { album_id: @album.id } %>
-  <% else %>
-    <p class="mt-8 text-center text-gray-600 dark:text-gray-400">This album is empty.</p>
   <% end %>
 
   <% if @writable %>
@@ -51,16 +59,9 @@
           <h2 class="text-xl font-bold truncate">Add memes to <%= @album.name %></h2>
           <%= icon_button "x", "Close", data: { action: "dialog#close" } %>
         </div>
-        <%= form_with url: picker_album_path(@album), method: :get, class: "px-6 pt-4",
-          data: { turbo_frame: "album_picker", controller: "debounce", debounce_target: "form" } do |form| %>
-          <label class="relative block">
-            <span class="sr-only">Search your memes</span>
-            <span class="absolute inset-y-0 left-3 flex items-center text-gray-400"><%= icon "search", classes: "w-4 h-4" %></span>
-            <%= form.search_field :q, placeholder: "Search your memes by name or description", autocomplete: "off", autofocus: true,
-              id: "album_picker_query", data: { action: "input->debounce#search" },
-              class: "w-full pl-9 pr-3 py-2 rounded-xl border border-gray-300 dark:border-gray-600 bg-white dark:bg-slate-700" %>
-          </label>
-        <% end %>
+        <div class="pt-4">
+          <%= render "image_cores/search_bar", url: picker_album_path(@album), frame: "album_picker", id_prefix: "picker_" %>
+        </div>
         <turbo-frame id="album_picker" src="<%= picker_album_path(@album) %>" loading="lazy" class="block flex-1 overflow-y-auto px-6 py-4 min-h-48">
           <p class="text-sm text-gray-500 dark:text-gray-400">Loading…</p>
         </turbo-frame>

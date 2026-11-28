@@ -1,8 +1,10 @@
-<div class="flex flex-col content-center items-center justify-center w-auto h-full">
+<div class="flex flex-col content-center items-center justify-center w-full h-full">
 
   <%= render "bulk_progress" %>
 
-  <div data-controller="view-switcher selection dialog">
+  <div class="w-full" data-controller="selection dialog">
+
+  <%= render "search_bar", url: root_path, frame: "memes_results", turbo_action: "advance", show_scope: true %>
 
   <% if upload_allowed? %>
     <%= render "shared/selection_bar" do %>
@@ -27,17 +29,22 @@
     <% end %>
   <% end %>
 
-  <%= render "filters" %>
+  <%= turbo_frame_tag "memes_results", target: "_top", class: "block w-full mt-4" do %>
+    <%= render "filter_chips" %>
 
-  <%# Active Filter Chips Display %>
-  <%= render "filter_chips" %>
+    <% if @image_cores.any? %>
+      <%= render "image_cores/meme_views", memes: @image_cores, selectable: upload_allowed? %>
+    <% elsif params[:q].present? %>
+      <%= render "image_cores/no_search_results" %>
+    <% else %>
+      <p class="text-center text-gray-600 dark:text-gray-400 py-16" id="no_memes">No memes here yet.</p>
+    <% end %>
 
-    <%= render "image_cores/meme_views", memes: @image_cores, selectable: upload_allowed? %>
+    <div id="index_image_cores_pagination" class="pagy-nav flex py-5 justify-center center-content">
+      <%== pagy_nav(@pagy) if @pagy.pages > 1 %>
+    </div>
+  <% end %>
 
   <%= render "image_cores/album_picker_dialog" if multi_user? && upload_allowed? %>
-  </div>
-  <!-- Pagination (No changes to this) -->
-  <div id="index_image_cores_pagination" class="pagy-nav flex pb-5 justify-center center-content bg-white dark:bg-slate-800">
-    <%== pagy_nav(@pagy) if @pagy.pages > 1 %>
   </div>
 </div>

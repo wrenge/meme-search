@@ -57,10 +57,11 @@ Rails.application.routes.draw do
     end
   end
 
+  # Search lives on the main view now.
+  get "image_cores/search", to: redirect("/")
+
   resources :image_cores do
     collection do
-      get "search"
-      post "search_items"
       post "description_receiver"
       post "status_receiver"
       post "bulk_generate_descriptions"

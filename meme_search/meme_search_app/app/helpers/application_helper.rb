@@ -16,7 +16,10 @@ module ApplicationHelper
     tab_mapping = {
       tags: :tag_names,
       paths: :image_paths,
-      models: :image_to_texts
+      models: :image_to_texts,
+      jobs: :jobs,
+      users: :users,
+      about: :pages
     }
 
     if tab_mapping[tab] == current_controller

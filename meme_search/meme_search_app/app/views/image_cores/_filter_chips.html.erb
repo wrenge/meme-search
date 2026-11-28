@@ -1,79 +1,35 @@
-<%# Filter Chips Display - Shows active filters as removable chips %>
-
+<%# Active advanced filters as removable chips. Removing one reloads the page with the remaining filters. %>
 <%
-  # Parse filter params
-  selected_tag_names = params[:selected_tag_names]&.split(",")&.map(&:strip) || []
-  selected_path_names = params[:selected_path_names]&.split(",")&.map(&:strip) || []
-  has_embeddings_filter = params[:has_embeddings].present?
-
-  # Check if any filters are active
-  has_active_filters = selected_tag_names.any? || selected_path_names.any? || has_embeddings_filter
-
-  # Tag colors (matching mockup)
-  tag_colors = {
-    "funny" => "#FF6B6B",
-    "programming" => "#4ECDC4",
-    "debugging" => "#95E1D3",
-    "relatable" => "#F38181"
-  }
+  selected_tag_names = selected_filter_names(:selected_tag_names)
+  selected_path_names = selected_filter_names(:selected_path_names)
+  embeddings = { "1" => "With embeddings", "0" => "Without embeddings" }[params[:has_embeddings]]
+  current = {
+    q: params[:q].presence, mode: params[:mode].presence, scope: params[:scope].presence,
+    selected_tag_names: selected_tag_names.presence, selected_path_names: selected_path_names.presence,
+    has_embeddings: params[:has_embeddings].presence
+  }.compact
+  without = ->(changes) { image_cores_path(current.merge(changes).compact) }
 %>
 
-<% if has_active_filters %>
-  <div class="flex flex-wrap items-center gap-3 mb-6 max-w-4xl mx-auto" id="filterChips">
+<% if selected_tag_names.any? || selected_path_names.any? || embeddings %>
+  <div class="flex flex-wrap items-center gap-3 mb-2 max-w-4xl mx-auto" id="filterChips">
     <span class="text-sm font-semibold text-gray-700 dark:text-gray-300">Active filters:</span>
 
-    <%# Tag Filter Chips %>
     <% selected_tag_names.each do |tag_name| %>
-      <%
-        # Build remove URL (remove this tag but keep others)
-        remaining_tags = selected_tag_names - [tag_name]
-        remove_url = image_cores_path(
-          selected_tag_names: remaining_tags.join(","),
-          selected_path_names: params[:selected_path_names],
-          has_embeddings: params[:has_embeddings]
-        )
-        color = tag_colors[tag_name] || "#4ECDC4"
-      %>
-      <%= render 'filter_chip',
-        label: "Tag: #{tag_name}",
-        color: color,
-        remove_url: remove_url %>
+      <%= render "filter_chip", label: "Tag: #{tag_name}", color: "#4ECDC4",
+        remove_url: without.(selected_tag_names: (selected_tag_names - [ tag_name ]).presence) %>
     <% end %>
 
-    <%# Path Filter Chips %>
     <% selected_path_names.each do |path_name| %>
-      <%
-        # Build remove URL (remove this path but keep others)
-        remaining_paths = selected_path_names - [path_name]
-        remove_url = image_cores_path(
-          selected_tag_names: params[:selected_tag_names],
-          selected_path_names: remaining_paths.join(","),
-          has_embeddings: params[:has_embeddings]
-        )
-      %>
-      <%= render 'filter_chip',
-        label: "Path: #{path_name}",
-        color: "#95A5A6",
-        remove_url: remove_url %>
+      <%= render "filter_chip", label: "Path: #{path_name}", color: "#95A5A6",
+        remove_url: without.(selected_path_names: (selected_path_names - [ path_name ]).presence) %>
     <% end %>
 
-    <%# Has Embeddings Filter Chip %>
-    <% if has_embeddings_filter %>
-      <%
-        # Build remove URL (remove embeddings filter but keep others)
-        remove_url = image_cores_path(
-          selected_tag_names: params[:selected_tag_names],
-          selected_path_names: params[:selected_path_names]
-        )
-      %>
-      <%= render 'filter_chip',
-        label: "Has embeddings",
-        color: "#3498DB",
-        remove_url: remove_url %>
+    <% if embeddings %>
+      <%= render "filter_chip", label: embeddings, color: "#3498DB", remove_url: without.(has_embeddings: nil) %>
     <% end %>
 
-    <%# Clear All Link %>
-    <%= link_to "Clear all", image_cores_path,
+    <%= link_to "Clear all", image_cores_path(current.slice(:q, :mode, :scope)), data: { turbo_frame: "_top" },
       class: "text-sm text-gray-600 dark:text-gray-400 hover:text-red-500 dark:hover:text-red-400 transition ml-2 font-medium" %>
   </div>
 <% end %>

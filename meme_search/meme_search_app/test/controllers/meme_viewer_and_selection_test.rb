@@ -60,7 +60,8 @@ class MemeViewerAndSelectionTest < ActionDispatch::IntegrationTest
     assert_response :success
     assert_select "#description_jobs #descriptions_missing"
     assert_select "#vector_jobs"
-    assert_select "nav a#jobs[href=?]", jobs_path
+    assert_select "#settings_tabs a#settings_jobs_tab[href=?]", jobs_path
+    assert_select "nav a#settings[href=?]", settings_tag_names_path
 
     expected = ImageVectors.new.missing(ImageCore.all).count
     assert_enqueued_jobs expected, only: RefreshImageVectorsJob do

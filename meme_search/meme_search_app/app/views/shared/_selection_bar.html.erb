@@ -1,11 +1,14 @@
 <%# Top bar shown while memes are selected: clear on the left, the block's actions on the right. %>
+<%# It covers the fixed navbar (same height) instead of taking space in the page, so the grid does not move. %>
 <div data-selection-target="toolbar" id="selection_bar"
-  class="hidden sticky top-24 z-40 w-full max-w-5xl mx-auto mb-4 px-3 py-2 flex items-center justify-between rounded-2xl bg-white/95 dark:bg-slate-800/95 backdrop-blur-xl border border-gray-200/60 dark:border-gray-700/60 shadow-xl">
-  <div class="flex items-center gap-2">
-    <%= icon_button "x", "Clear selection (Esc)", id: "clear_selection", data: { action: "selection#clear" } %>
-    <span data-selection-target="count" class="font-semibold">0 selected</span>
-  </div>
-  <div class="flex items-center gap-1">
-    <%= yield %>
+  class="hidden fixed top-0 left-0 right-0 z-[60] bg-white dark:bg-slate-800 border-b border-gray-200 dark:border-gray-700 shadow-lg">
+  <div class="container mx-auto px-6 py-4 flex items-center justify-between">
+    <div class="flex items-center gap-2">
+      <%= icon_button "x", "Clear selection (Esc)", id: "clear_selection", data: { action: "selection#clear" } %>
+      <span data-selection-target="count" class="font-semibold text-slate-800 dark:text-white">0 selected</span>
+    </div>
+    <div class="flex items-center gap-1">
+      <%= yield %>
+    </div>
   </div>
 </div>

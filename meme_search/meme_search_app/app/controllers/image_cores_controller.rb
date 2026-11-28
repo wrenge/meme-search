@@ -3,7 +3,8 @@ require "net/http"
 require "json"
 
 class ImageCoresController < ApplicationController
-  rate_limit to: 20, within: 1.minute, only: [ :search ], with: -> { redirect_to root_path, alert: "Too many requests. Please try again" }
+  include MemeListing
+
   before_action :set_visible_image_core, only: %i[ show media ]
   before_action :set_image_core, only: %i[ edit update destroy generate_description generate_stopper refresh_vectors ]
   skip_before_action :verify_authenticity_token, only: [ :description_receiver, :status_receiver ]
@@ -265,66 +266,10 @@ class ImageCoresController < ApplicationController
     end
   end
 
-  def search
-  end
-
-  def search_items
-    selected_tag_names = search_params[:selected_tag_names]
-    search_params.delete(:selected_tag_names)
-
-    @query = search_params["query"]
-    @checkbox_value = search_params["checkbox_value"]
-    scope = album_scoped_memes(params[:scope])
-    if @checkbox_value == "0" # keyword
-      @query = MemeSearchQuery.remove_stopwords(@query)
-      @image_cores = MemeSearchQuery.keyword(@query, scope: scope)
-    end
-    if @checkbox_value == "1" # vector
-      @image_cores = MemeSearchQuery.vector(@query, scope: scope)
-    end
-
-    # filter search results via selected tags
-    if selected_tag_names.length > 0
-      @image_cores = @image_cores.select { |item| (item.image_tags&.map { |tag| tag.tag_name&.name } & selected_tag_names).any? }
-    end
-
-    respond_to do |format|
-      # resopnd to turbo
-      format.turbo_stream do
-        if @query.blank?
-          render turbo_stream: turbo_stream.update("search_results", partial: "image_cores/no_search")
-        else
-          render turbo_stream: turbo_stream.update("search_results", partial: "image_cores/search_results", locals: { image_cores: @image_cores, query: @query })
-        end
-      end
-
-      # Handle HTML format or other formats
-      format.html do
-        # Redirect or render a specific view if needed
-      end
-
-      # Optionally handle other formats like JSON
-      format.json { render json: @words }
-    end
-  end
-
   # GET /image_cores
+  # Masonry grid with the search bar: optional keyword/vector search and advanced filters.
   def index
-    # Get filtered image cores
-    image_cores = get_filtered_image_cores(album_scoped_memes(params[:scope]))
-
-    # Count images that need descriptions — same scope as bulk_generate_descriptions base_scope.
-    # Excludes not_started images with a manually-added description, and failed images (they have
-    # null descriptions too, which the old OR description IS NULL accidentally included, causing
-    # them to be requeued by Generate All and immediately fail again).
-    @images_without_descriptions_count = owned_memes.where(status: [ :not_started, :done ])
-      .where("description IS NULL OR description = ?", "")
-      .count
-
-    @failed_images_count = owned_memes.where(status: :failed).count
-
-    # Paginate
-    @pagy, @image_cores = pagy(image_cores)
+    @pagy, @image_cores = list_memes(album_scoped_memes(params[:scope]))
   end
 
   # GET /image_cores/1
@@ -441,7 +386,7 @@ class ImageCoresController < ApplicationController
 
     # Index filters, restricted to memes without a description.
     def filtered_memes_needing_descriptions
-      image_cores = get_filtered_image_cores(owned_memes)
+      image_cores = filter_memes(owned_memes)
       # Include not_started and done images that have a blank description.
       # not_started images with a non-blank description were manually described by
       # the user (the update action sets a description without changing status), so
@@ -468,35 +413,6 @@ class ImageCoresController < ApplicationController
           .reorder("image_cores.updated_at DESC, image_cores.id DESC").first
       end
       [ newer, older ]
-    end
-
-    def get_filtered_image_cores(base, filter_params = params)
-      image_cores = base.order(updated_at: :desc, id: :desc)
-
-      selected_tag_names = list_param(filter_params[:selected_tag_names])
-      image_cores = image_cores.with_selected_tag_names(selected_tag_names) if selected_tag_names.any?
-
-      # The path filter offers (and matches) only the viewer's own directories.
-      selected_path_names = list_param(filter_params[:selected_path_names])
-      if selected_path_names.any?
-        image_cores = image_cores.where(image_path_id: owned_image_paths.where(name: selected_path_names).select(:id))
-      end
-
-      # Filter by embeddings (only if explicitly set)
-      # Note: has_embeddings checkbox defaults to checked (true) in the UI
-      # Empty string means "no filter applied" (bulk button passes params[:has_embeddings] which may be nil/empty)
-      # Only apply filter if value is "0" (unchecked) or "1" (checked)
-      case filter_params[:has_embeddings]
-      when "1" then image_cores = image_cores.where(id: ImageEmbedding.select(:image_core_id))
-      when "0" then image_cores = image_cores.where.not(id: ImageEmbedding.select(:image_core_id))
-      end
-
-      image_cores
-    end
-
-    def list_param(value)
-      list = value.is_a?(String) ? value.split(",") : Array(value)
-      list.map { |item| item.to_s.strip }.reject(&:empty?)
     end
 
     # Use callbacks to share common setup or constraints between actions.
@@ -557,13 +473,4 @@ class ImageCoresController < ApplicationController
         callback_token: data[:callback_token]
       )
     end
-
-  def search_params
-    permitted_params = params.permit([ :query, :checkbox_value, :authenticity_token, :source, :controller, :action, :selected_tag_names, search_tags: [ :tag ] ])
-    permitted_params.delete(:search_tags)
-    selected_tag_names = (permitted_params[:selected_tag_names] || "").split(",").map { |tag| tag.strip }
-    permitted_params.delete(:selected_tag_names)
-    permitted_params[:selected_tag_names] = selected_tag_names
-    permitted_params
-  end
 end

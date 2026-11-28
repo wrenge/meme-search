@@ -10,6 +10,11 @@ All notable changes to this project will be documented in this file.
 - Album page: icon top bar to add memes (searchable grid window), share (pick an approved user, change or revoke access), delete the album, and remove selected memes.
 - New Jobs page: live counts and progress for description generation and search vectors, with "Missing" buttons to backfill.
 - Icons from Lucide (ISC license).
+- Search moved onto the memes page: one search bar with text, a keyword/vector toggle and an "Advanced" panel (library scope, tags, paths, embeddings). Results update as you type. The separate "Search memes" page is gone; its old URL redirects to the memes page.
+- The same search bar is on album pages and in the album "Add memes" window.
+- Memes are shown in the masonry layout only.
+- Navigation: Upload and Settings are icons. Jobs, Users and About are tabs in Settings. Sign out is in the account menu.
+- "Generate All" moved off the memes page; use Settings → Jobs → Missing.
 
 ## [2.3.1]
 

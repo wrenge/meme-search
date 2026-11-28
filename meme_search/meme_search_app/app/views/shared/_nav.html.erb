@@ -4,25 +4,38 @@
     <div class="flex items-center justify-between gap-3">
       <%= link_to 'MemeSearch', root_path, class: "text-2xl font-bold text-slate-800 dark:text-white" %>
 
-      <% links = [] %>
-      <% if !multi_user? || current_library_user %>
-        <% links << ["All memes", root_path, "all_memes", current_page?(root_path) || current_page?(image_cores_path)] %>
-        <% links << ["Search memes", search_image_cores_path, "search_memes", current_page?(search_image_cores_path)] %>
-        <% links << ["Upload", new_image_upload_path, "upload_images", current_page?(new_image_upload_path)] if upload_allowed? %>
-        <% links << ["Albums", albums_path, "albums", controller_name == "albums"] if multi_user? %>
-        <% links << ["Jobs", jobs_path, "jobs", controller_name == "jobs"] if upload_allowed? %>
-        <% links << ["Settings", settings_tag_names_path, "settings", request.path.start_with?("/settings")] if upload_allowed? %>
-        <% links << ["Users", library_users_path, "library_users", controller_name == "users"] if multi_user? && admin_allowed? %>
-        <% links << ["About", about_path, "about", current_page?(about_path)] %>
-      <% end %>
-      <ul class="flex flex-wrap items-center justify-end gap-x-2 gap-y-2 lg:gap-x-6" id="navigation">
-        <% nav_link = "text-slate-800 dark:text-white hover:text-fuchsia-600 dark:hover:text-fuchsia-400 transition px-3 py-2 rounded-lg hover:bg-white/30" %>
-        <% links.each do |label, path, id, active| %>
-          <li><%= link_to label, path, id: id, class: active ? "text-black bg-fuchsia-300 px-3 py-2 rounded-xl transition" : nav_link %></li>
-        <% end %>
-        <% if multi_user? && current_library_user %>
-          <li class="text-sm text-slate-600 dark:text-slate-300 px-2" id="current_user_email"><%= current_library_user.email %></li>
-          <li><%= button_to "Sign out", sign_out_path, method: :delete, class: nav_link, form: { data: { turbo: false } } %></li>
+      <ul class="flex flex-wrap items-center justify-end gap-x-2 gap-y-2 lg:gap-x-4" id="navigation">
+        <% if !multi_user? || current_library_user %>
+          <% nav_link = "text-slate-800 dark:text-white hover:text-fuchsia-600 dark:hover:text-fuchsia-400 transition px-3 py-2 rounded-lg hover:bg-white/30" %>
+          <% active_link = "text-black bg-fuchsia-300 px-3 py-2 rounded-xl transition" %>
+          <% active_icon = "!bg-fuchsia-300 !text-black" %>
+          <li><%= link_to "All memes", root_path, id: "all_memes", class: current_page?(root_path) || current_page?(image_cores_path) ? active_link : nav_link %></li>
+          <% if multi_user? %>
+            <li><%= link_to "Albums", albums_path, id: "albums", class: controller_name == "albums" ? active_link : nav_link %></li>
+          <% end %>
+          <% if upload_allowed? %>
+            <li><%= icon_link "upload", "Upload", new_image_upload_path, id: "upload_images",
+              classes: (active_icon if current_page?(new_image_upload_path)) %></li>
+          <% end %>
+          <%# Settings holds tags, paths, models, jobs, users and about. %>
+          <% in_settings = request.path.start_with?("/settings") || %w[jobs users pages].include?(controller_name) %>
+          <li><%= icon_link "settings", "Settings", upload_allowed? ? settings_tag_names_path : about_path, id: "settings",
+            classes: (active_icon if in_settings) %></li>
+          <% if multi_user? %>
+            <li class="relative" data-controller="dropdown">
+              <%= button_tag type: "button", id: "user_menu_button", aria: { haspopup: "menu", label: "Account" },
+                data: { action: "dropdown#toggle" },
+                class: "flex items-center gap-1 px-3 py-2 rounded-lg text-sm text-slate-700 dark:text-slate-200 hover:bg-white/30 transition" do %>
+                <%= icon "circle-user" %>
+                <span id="current_user_email"><%= current_library_user.email %></span>
+                <%= icon "chevron-down", classes: "w-4 h-4" %>
+              <% end %>
+              <div data-dropdown-target="menu" role="menu" id="user_menu"
+                class="hidden absolute right-0 top-full mt-2 w-48 py-2 bg-white dark:bg-slate-800 border border-gray-200 dark:border-gray-700 rounded-xl shadow-xl z-50">
+                <%= menu_button_to "log-out", "Sign out", sign_out_path, method: :delete, id: "sign_out", form: { data: { turbo: false } } %>
+              </div>
+            </li>
+          <% end %>
         <% end %>
         <li>
           <%= render "shared/dark_mode_toggle" %>

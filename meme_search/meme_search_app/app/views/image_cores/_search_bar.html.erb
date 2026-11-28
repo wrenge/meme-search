@@ -1,0 +1,84 @@
+<%# Search bar of the meme grids: text, keyword/vector toggle and an "Advanced" panel with filters. %>
+<%# url: GET endpoint rendering the grid; frame: turbo frame holding the results. %>
+<%# show_scope: offer the library scope select (multi-user main view). %>
+<%# id_prefix: keeps ids unique when a page has two search bars (album page + picker). %>
+<% prefix = local_assigns.fetch(:id_prefix, "") %>
+<% show_scope = local_assigns.fetch(:show_scope, false) && multi_user? %>
+<% selected_tags = selected_filter_names(:selected_tag_names) %>
+<% selected_paths = selected_filter_names(:selected_path_names) %>
+<% advanced_active = selected_tags.any? || selected_paths.any? || params[:has_embeddings].present? ||
+     (show_scope && params[:scope].present? && params[:scope] != LibraryAccess::ALBUM_SCOPES.values.first) %>
+<% field_label = "block text-xs font-semibold uppercase tracking-wide text-gray-500 dark:text-gray-400 mb-2" %>
+<% option_row = "flex items-center gap-2 px-2 py-1 rounded-lg text-sm text-gray-800 dark:text-gray-200 hover:bg-slate-100 dark:hover:bg-slate-700 cursor-pointer" %>
+<% select_classes = "w-full pl-3 pr-9 py-2 text-sm text-gray-900 dark:text-white bg-white dark:bg-slate-700 border border-gray-300 dark:border-gray-600 rounded-xl" %>
+
+<%= form_with url: url, method: :get, id: "#{prefix}meme_search_form", class: "relative z-30 w-full max-w-3xl mx-auto px-4",
+  data: { controller: "debounce", debounce_target: "form", turbo_frame: frame, turbo_action: local_assigns[:turbo_action] } do |form| %>
+  <div class="flex items-center gap-2 bg-white/90 dark:bg-slate-800/90 backdrop-blur-xl border border-white/20 dark:border-white/10 rounded-2xl shadow-lg pl-4 pr-2 py-1.5">
+    <%= icon "search", classes: "w-5 h-5 shrink-0 text-gray-400" %>
+    <%= form.search_field :q, value: params[:q], id: "#{prefix}search-box", placeholder: "Search memes", autocomplete: "off",
+      aria: { label: "Search memes" }, data: { action: "input->debounce#search" },
+      class: "flex-1 min-w-0 py-2 bg-transparent border-0 focus:ring-0 text-gray-900 dark:text-white placeholder-gray-400" %>
+
+    <label class="flex items-center gap-2 shrink-0 text-xs font-medium text-gray-600 dark:text-gray-300 cursor-pointer select-none" for="<%= prefix %>search-toggle-checkbox">
+      <span>Keyword</span>
+      <%= check_box_tag :mode, "vector", params[:mode] == "vector", id: "#{prefix}search-toggle-checkbox", class: "sr-only peer",
+        include_hidden: false, data: { action: "change->debounce#search" } %>
+      <span class="relative w-10 h-5 bg-gray-300 dark:bg-gray-600 rounded-full transition peer-checked:bg-purple-600 peer-focus-visible:ring-2 peer-focus-visible:ring-purple-400 after:content-[''] after:absolute after:top-0.5 after:left-0.5 after:w-4 after:h-4 after:bg-white after:rounded-full after:transition-all peer-checked:after:translate-x-5"></span>
+      <span>Vector</span>
+    </label>
+
+    <div class="relative shrink-0" data-controller="dropdown">
+      <%= icon_button "sliders", "Advanced", id: "#{prefix}advanced_search_button", data: { action: "dropdown#toggle" }, aria: { haspopup: "dialog" } %>
+      <% if advanced_active %>
+        <span class="absolute top-1.5 right-1.5 w-2 h-2 rounded-full bg-fuchsia-500 pointer-events-none" id="<%= prefix %>advanced_search_active"></span>
+      <% end %>
+      <div data-dropdown-target="menu" role="dialog" aria-label="Advanced search" id="<%= prefix %>advanced_search_panel"
+        class="hidden absolute right-0 top-full mt-2 w-80 max-h-[70vh] overflow-y-auto p-4 space-y-4 bg-white dark:bg-slate-800 border border-gray-200 dark:border-gray-700 rounded-2xl shadow-2xl z-50 text-left">
+        <% if show_scope %>
+          <div>
+            <label for="<%= prefix %>library_scope_select" class="<%= field_label %>">Show</label>
+            <%= select_tag :scope, options_for_select(LibraryAccess::ALBUM_SCOPES, params[:scope]), id: "#{prefix}library_scope_select",
+              data: { action: "change->debounce#search" }, class: select_classes %>
+          </div>
+        <% end %>
+
+        <fieldset>
+          <legend class="<%= field_label %>">Tags</legend>
+          <% tags = owned_tag_names.order(:name).map { |tag| tag.name.strip } %>
+          <div class="max-h-40 overflow-y-auto space-y-0.5" id="<%= prefix %>tag_toggle">
+            <% tags.each_with_index do |tag, index| %>
+              <label class="<%= option_row %>" id="<%= prefix %>tag_<%= index %>">
+                <%= check_box_tag "selected_tag_names[]", tag, selected_tags.include?(tag), id: nil,
+                  class: "rounded", data: { action: "change->debounce#search" } %>
+                <span><%= tag %></span>
+              </label>
+            <% end %>
+            <% if tags.empty? %><p class="text-sm text-gray-500 dark:text-gray-400 px-2">No tags yet.</p><% end %>
+          </div>
+        </fieldset>
+
+        <fieldset>
+          <legend class="<%= field_label %>">Paths</legend>
+          <% paths = owned_image_paths.order(:name).map { |path| path.name.strip } %>
+          <div class="max-h-40 overflow-y-auto space-y-0.5" id="<%= prefix %>path_toggle">
+            <% paths.each_with_index do |path, index| %>
+              <label class="<%= option_row %>" id="<%= prefix %>path_<%= index %>">
+                <%= check_box_tag "selected_path_names[]", path, selected_paths.include?(path), id: nil,
+                  class: "rounded", data: { action: "change->debounce#search" } %>
+                <span class="break-all"><%= path %></span>
+              </label>
+            <% end %>
+            <% if paths.empty? %><p class="text-sm text-gray-500 dark:text-gray-400 px-2">No paths yet.</p><% end %>
+          </div>
+        </fieldset>
+
+        <div>
+          <label for="<%= prefix %>has_embeddings_select" class="<%= field_label %>">Embeddings</label>
+          <%= select_tag :has_embeddings, options_for_select([ [ "Any", "" ], [ "With embeddings", "1" ], [ "Without embeddings", "0" ] ], params[:has_embeddings]),
+            id: "#{prefix}has_embeddings_select", data: { action: "change->debounce#search" }, class: select_classes %>
+        </div>
+      </div>
+    </div>
+  </div>
+<% end %>

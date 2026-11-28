@@ -11,6 +11,11 @@ module ImageCoresHelper
     return absolute_path, image_name
   end
 
+  # Names chosen in an advanced search filter (array or comma list param).
+  def selected_filter_names(key)
+    Array(params[key]).flat_map { |value| value.to_s.split(",") }.map(&:strip).reject(&:empty?)
+  end
+
   # Whether any search vector kind is configured (offers "Refresh vectors").
   def search_vectors_enabled?
     return @search_vectors_enabled if defined?(@search_vectors_enabled)

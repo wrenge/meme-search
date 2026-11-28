@@ -1,6 +1,8 @@
 module MultiUser
   class AlbumsController < BaseController
-    PICKER_PAGE_SIZE = 48
+    include MemeListing
+
+    PAGE_SIZE = 48
 
     before_action :require_upload_access, except: [ :index, :show ]
     before_action :find_accessible_album, only: [ :show, :picker, :remove_items ]
@@ -11,7 +13,9 @@ module MultiUser
     end
 
     def show
-      @memes = @album.image_cores.includes(:image_path, image_tags: :tag_name).order(id: :desc)
+      # Album order (newest added id first) matches the meme page arrows inside the album.
+      @meme_count = @album.image_cores.count
+      @pagy, @memes = list_memes(@album.image_cores.includes(:image_path, image_tags: :tag_name), order: { id: :desc }, limit: PAGE_SIZE)
       @writable = @album.writable_by?(current_library_user)
       @owner = @album.library_user_id == current_library_user.id
       return unless @owner && upload_allowed?
@@ -25,13 +29,9 @@ module MultiUser
     def picker
       return head :forbidden unless @album.writable_by?(current_library_user)
 
+      # Same search and filters as the main view, over the user's memes not yet in the album.
       memes = current_library_user.image_cores.where.not(id: @album.meme_album_items.select(:image_core_id))
-      @query = params[:q].to_s.strip
-      if @query.present?
-        pattern = "%#{ImageCore.sanitize_sql_like(@query)}%"
-        memes = memes.where("image_cores.name ILIKE :pattern OR image_cores.description ILIKE :pattern", pattern: pattern)
-      end
-      @pagy, @memes = pagy(memes.includes(:image_path).order(updated_at: :desc, id: :desc), limit: PICKER_PAGE_SIZE)
+      @pagy, @memes = list_memes(memes, limit: PAGE_SIZE)
     end
 
     def create

@@ -1,13 +1,20 @@
 <%# Settings Sub-Navigation Tabs %>
-<div class="max-w-4xl mx-auto mb-6">
+<% tab_classes = "px-4 py-3 sm:px-6 text-sm sm:text-base font-semibold rounded-t-2xl transition-all" %>
+<div class="w-full max-w-4xl mx-auto mb-6" id="settings_tabs">
   <div class="flex flex-wrap justify-center sm:justify-start gap-1 sm:gap-2 border-b border-gray-200 dark:border-gray-700">
-    <%= link_to "Tags", settings_tag_names_path,
-      class: "px-4 py-3 sm:px-6 text-sm sm:text-base font-semibold rounded-t-2xl transition-all #{settings_active_tab_class(:tags)}" %>
-    <%= link_to "Paths", settings_image_paths_path,
-      class: "px-4 py-3 sm:px-6 text-sm sm:text-base font-semibold rounded-t-2xl transition-all #{settings_active_tab_class(:paths)}" %>
-    <% if admin_allowed? %>
-      <%= link_to "Models", settings_image_to_texts_path,
-        class: "px-4 py-3 sm:px-6 text-sm sm:text-base font-semibold rounded-t-2xl transition-all #{settings_active_tab_class(:models)}" %>
+    <% if upload_allowed? %>
+      <%= link_to "Tags", settings_tag_names_path, class: "#{tab_classes} #{settings_active_tab_class(:tags)}" %>
+      <%= link_to "Paths", settings_image_paths_path, class: "#{tab_classes} #{settings_active_tab_class(:paths)}" %>
     <% end %>
+    <% if admin_allowed? %>
+      <%= link_to "Models", settings_image_to_texts_path, class: "#{tab_classes} #{settings_active_tab_class(:models)}" %>
+    <% end %>
+    <% if upload_allowed? %>
+      <%= link_to "Jobs", jobs_path, id: "settings_jobs_tab", class: "#{tab_classes} #{settings_active_tab_class(:jobs)}" %>
+    <% end %>
+    <% if multi_user? && admin_allowed? %>
+      <%= link_to "Users", library_users_path, id: "settings_users_tab", class: "#{tab_classes} #{settings_active_tab_class(:users)}" %>
+    <% end %>
+    <%= link_to "About", about_path, id: "settings_about_tab", class: "#{tab_classes} #{settings_active_tab_class(:about)}" %>
   </div>
 </div>

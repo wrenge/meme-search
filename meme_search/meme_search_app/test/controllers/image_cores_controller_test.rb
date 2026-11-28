@@ -154,61 +154,59 @@ class ImageCoresControllerTest < ActionDispatch::IntegrationTest
     assert_redirected_to image_cores_url
   end
 
-  # Search action tests
-  test "should get search page" do
-    get search_image_cores_url
-    assert_response :success
-  end
-
-  # Search items tests
-  test "search_items should perform keyword search" do
-    post search_items_image_cores_url, params: {
-      query: "bunny",
-      checkbox_value: "0",
-      selected_tag_names: []
-    }, as: :turbo_stream
+  # Search on the main view
+  test "index keyword search shows only matching memes" do
+    get image_cores_url, params: { q: "bunny" }
 
     assert_response :success
+    assert_select "#search-box[value=?]", "bunny"
+    # Meme links leave the results frame and open the meme page.
+    assert_select "turbo-frame#memes_results[target=_top]"
+    assert_select "#image_core_masonry_#{image_cores(:three).id}"
+    assert_select "#image_core_masonry_#{image_cores(:one).id}", count: 0
   end
 
-  test "search_items should perform vector search" do
-    # Create an embedding for testing
-    ImageEmbedding.create!(
-      image_core: @image_core,
-      snippet: "test snippet",
-      embedding: Array.new(ENV.fetch("EMBEDDING_DIMENSIONS", 384).to_i, 0.5)
-    )
+  test "index vector search ranks within the filtered memes" do
+    scopes = []
+    vector = lambda do |query, limit:, scope:|
+      scopes << scope
+      assert_equal "rabbit", query
+      [ image_cores(:three) ]
+    end
 
-    post search_items_image_cores_url, params: {
-      query: "test query",
-      checkbox_value: "1",
-      selected_tag_names: []
-    }, as: :turbo_stream
+    MemeSearchQuery.stub(:vector, vector) do
+      get image_cores_url, params: { q: "rabbit", mode: "vector" }
+    end
 
     assert_response :success
+    assert_select "#search-toggle-checkbox[checked]"
+    assert_select "#image_core_masonry_#{image_cores(:three).id}"
+    assert_select "[id^=image_core_masonry_]", count: 1
+    assert_includes scopes.first.to_a, image_cores(:one)
   end
 
-  test "search_items should filter by tags" do
+  test "index search combines with the tag filter" do
     tag = TagName.create!(name: "search_tag", color: "#FF5733")
-    ImageTag.create!(image_core: @image_core, tag_name: tag)
+    ImageTag.create!(image_core: image_cores(:three), tag_name: tag)
 
-    post search_items_image_cores_url, params: {
-      query: "test",
-      checkbox_value: "0",
-      selected_tag_names: [ "search_tag" ]
-    }, as: :turbo_stream
+    get image_cores_url, params: { q: "image", selected_tag_names: [ "search_tag" ] }
 
     assert_response :success
+    assert_select "[id^=image_core_masonry_]", count: 1
+    assert_select "#image_core_masonry_#{image_cores(:three).id}"
+    assert_select "#filterChips", text: /Tag: search_tag/
   end
 
-  test "search_items should return no_search partial for blank query" do
-    post search_items_image_cores_url, params: {
-      query: "",
-      checkbox_value: "0",
-      selected_tag_names: []
-    }, as: :turbo_stream
+  test "index search without results says so" do
+    get image_cores_url, params: { q: "zebra" }
 
     assert_response :success
+    assert_select "#no-search-results"
+  end
+
+  test "old search page redirects to the main view" do
+    get "/image_cores/search"
+    assert_redirected_to "/"
   end
 
   # Generate description tests
@@ -508,18 +506,6 @@ class ImageCoresControllerTest < ActionDispatch::IntegrationTest
 
     @image_core.reload
     assert_equal "in_queue", @image_core.status
-  end
-
-  # Rate limiting tests
-  test "search should be rate limited" do
-    # This test documents that rate limiting is configured on the controller
-    # In Rails 8, rate_limit is declared at the class level
-    # Actual rate limit testing would require 21 requests
-
-    # Verify the controller has rate limiting by checking it responds to the search action
-    # Rate limiting is configured with: rate_limit to: 20, within: 1.minute, only: [:search]
-    assert ImageCoresController.method_defined?(:search)
-    assert true, "Rate limiting is configured via rate_limit declaration in controller"
   end
 
   # Private method tests (via public interface)

@@ -5,6 +5,7 @@ Pagy::DEFAULT[:limit] = 10 # items per page
 Pagy::DEFAULT[:size]  = 9  # nav bar links
 
 # Require Pagy extras
+require "pagy/extras/array"
 require "pagy/extras/overflow"
 # require 'pagy/extras/navs'
 

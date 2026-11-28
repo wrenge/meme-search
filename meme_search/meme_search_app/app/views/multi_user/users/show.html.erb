@@ -1,4 +1,5 @@
 <div class="w-full max-w-3xl px-4 py-8 space-y-8">
+  <%= render "settings/shared/tabs" %>
   <div>
     <%= link_to "← All users", library_users_path, class: "text-sm text-indigo-600 dark:text-indigo-400 hover:underline" %>
     <h1 class="mt-2 text-3xl font-bold text-slate-800 dark:text-white break-all"><%= @user.email %></h1>

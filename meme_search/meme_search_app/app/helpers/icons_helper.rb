@@ -23,7 +23,13 @@ module IconsHelper
     "image-minus" => '<path d="M21 9v10a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2V5a2 2 0 0 1 2-2h7"/><line x1="16" x2="22" y1="5" y2="5"/><circle cx="9" cy="9" r="2"/><path d="m21 15-3.086-3.086a2 2 0 0 0-2.828 0L6 21"/>',
     "share" => '<circle cx="18" cy="5" r="3"/><circle cx="6" cy="12" r="3"/><circle cx="18" cy="19" r="3"/><line x1="8.59" x2="15.42" y1="13.51" y2="17.49"/><line x1="15.41" x2="8.59" y1="6.51" y2="10.49"/>',
     "activity" => '<polyline points="22 12 18 12 15 21 9 3 6 12 2 12"/>',
-    "ban" => '<circle cx="12" cy="12" r="10"/><path d="m4.9 4.9 14.2 14.2"/>'
+    "ban" => '<circle cx="12" cy="12" r="10"/><path d="m4.9 4.9 14.2 14.2"/>',
+    "upload" => '<path d="M21 15v4a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2v-4"/><polyline points="17 8 12 3 7 8"/><line x1="12" x2="12" y1="3" y2="15"/>',
+    "settings" => '<path d="M12.22 2h-.44a2 2 0 0 0-2 2v.18a2 2 0 0 1-1 1.73l-.43.25a2 2 0 0 1-2 0l-.15-.08a2 2 0 0 0-2.73.73l-.22.38a2 2 0 0 0 .73 2.73l.15.1a2 2 0 0 1 1 1.72v.51a2 2 0 0 1-1 1.74l-.15.09a2 2 0 0 0-.73 2.73l.22.38a2 2 0 0 0 2.73.73l.15-.08a2 2 0 0 1 2 0l.43.25a2 2 0 0 1 1 1.73V20a2 2 0 0 0 2 2h.44a2 2 0 0 0 2-2v-.18a2 2 0 0 1 1-1.73l.43-.25a2 2 0 0 1 2 0l.15.08a2 2 0 0 0 2.73-.73l.22-.39a2 2 0 0 0-.73-2.73l-.15-.08a2 2 0 0 1-1-1.74v-.5a2 2 0 0 1 1-1.74l.15-.09a2 2 0 0 0 .73-2.73l-.22-.38a2 2 0 0 0-2.73-.73l-.15.08a2 2 0 0 1-2 0l-.43-.25a2 2 0 0 1-1-1.73V4a2 2 0 0 0-2-2z"/><circle cx="12" cy="12" r="3"/>',
+    "log-out" => '<path d="M9 21H5a2 2 0 0 1-2-2V5a2 2 0 0 1 2-2h4"/><polyline points="16 17 21 12 16 7"/><line x1="21" x2="9" y1="12" y2="12"/>',
+    "sliders" => '<line x1="21" x2="14" y1="4" y2="4"/><line x1="10" x2="3" y1="4" y2="4"/><line x1="21" x2="12" y1="12" y2="12"/><line x1="8" x2="3" y1="12" y2="12"/><line x1="21" x2="16" y1="20" y2="20"/><line x1="12" x2="3" y1="20" y2="20"/><line x1="14" x2="14" y1="2" y2="6"/><line x1="8" x2="8" y1="10" y2="14"/><line x1="16" x2="16" y1="18" y2="22"/>',
+    "circle-user" => '<circle cx="12" cy="12" r="10"/><circle cx="12" cy="10" r="3"/><path d="M7 20.662V19a2 2 0 0 1 2-2h6a2 2 0 0 1 2 2v1.662"/>',
+    "chevron-down" => '<path d="m6 9 6 6 6-6"/>'
   }.freeze
 
   ICON_BUTTON_CLASSES = "group relative inline-flex items-center justify-center w-10 h-10 rounded-full " \
@@ -41,19 +47,19 @@ module IconsHelper
 
   # Icon-only controls. The label is the accessible name and the hover/focus tooltip.
   def icon_link(name, label, url, classes: nil, **options)
-    link_to url, class: [ ICON_BUTTON_CLASSES, classes ], aria: { label: label }, **options do
+    link_to url, class: [ ICON_BUTTON_CLASSES, classes ], **options, aria: { label: label, **options.fetch(:aria, {}) } do
       icon(name) + tooltip(label)
     end
   end
 
   def icon_button(name, label, classes: nil, **options)
-    button_tag type: "button", class: [ ICON_BUTTON_CLASSES, classes ], aria: { label: label }, **options do
+    button_tag type: "button", class: [ ICON_BUTTON_CLASSES, classes ], **options, aria: { label: label, **options.fetch(:aria, {}) } do
       icon(name) + tooltip(label)
     end
   end
 
   def icon_button_to(name, label, url, classes: nil, **options)
-    button_to url, class: [ ICON_BUTTON_CLASSES, classes ], aria: { label: label }, **options do
+    button_to url, class: [ ICON_BUTTON_CLASSES, classes ], **options, aria: { label: label, **options.fetch(:aria, {}) } do
       icon(name) + tooltip(label)
     end
   end
