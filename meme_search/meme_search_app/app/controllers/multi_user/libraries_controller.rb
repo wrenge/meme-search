@@ -8,12 +8,25 @@ module MultiUser
     }.freeze
 
     def show
-      @albums = library_user.accessible_albums.order(:name)
-      search = params.permit(:query, :mode, :scope)
+      search = params.permit(:query, :mode, :scope, :view)
       @query = search[:query].to_s.strip.first(200)
       @mode = search[:mode] == "vector" ? "vector" : "keyword"
       @search_scope = SEARCH_SCOPES.value?(search[:scope]) ? search[:scope] : "library"
       @search_scopes = SEARCH_SCOPES
+      @library_view = %w[about albums search upload].find { |view| view == search[:view] }
+      @library_view ||= @query.present? ? "search" : "all"
+
+      case @library_view
+      when "about"
+        return
+      when "albums"
+        @albums = library_user.accessible_albums.order(:name)
+        return
+      when "upload"
+        return require_upload
+      end
+      return if @library_view == "search" && @query.blank?
+
       scope = case @search_scope
       when "owned_albums" then library_user.album_memes
       when "all_albums" then library_user.album_memes(include_shared: true)

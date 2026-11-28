@@ -1,0 +1,75 @@
+<!-- Search Form Card - Fixed Width Container -->
+<div class="mx-auto max-w-4xl px-4 mb-8">
+  <div class="w-full bg-white/90 dark:bg-slate-800/90 backdrop-blur-2xl border border-white/20 dark:border-white/10 rounded-3xl p-8 shadow-2xl">
+    <% private_library = local_assigns[:private_library] %>
+    <% form_url = private_library ? library_path : search_items_image_cores_path %>
+    <% form_data = private_library ? {} : { controller: "debounce", debounce_target: "form" } %>
+    <%= form_with url: form_url, local: true, method: (private_library ? :get : :post), data: form_data do |form| %>
+      <!-- Search Input Row -->
+      <div class="flex flex-col md:flex-row gap-4 items-center">
+        <% if private_library %>
+          <%= form.hidden_field :view, value: "search" %>
+        <% else %>
+          <%= form.hidden_field :checkbox_value, value: '0', id: 'checkbox_value' %>
+          <%= form.hidden_field :source, value: 'form' %>
+        <% end %>
+
+        <!-- Search Input -->
+        <div class="flex-1 w-full">
+          <%= form.search_field :query,
+            value: @query,
+            maxlength: (200 if private_library),
+            aria: { label: "Search memes" },
+            data: (private_library ? {} : { action: "input->debounce#search" }),
+            placeholder: 'search images',
+            class: "w-full px-6 py-4 text-black dark:text-white bg-white/90 dark:bg-slate-700/90 backdrop-blur-lg border-2 border-indigo-600 dark:border-indigo-400 rounded-2xl shadow-lg focus:outline-none focus:ring-4 focus:ring-indigo-500/50 focus:border-indigo-500 transition-all",
+            id: "search-box" %>
+        </div>
+
+        <!-- Tag Filter -->
+        <div class="w-full md:w-64">
+          <% if private_library %>
+            <%= form.label :scope, "Search in", class: "sr-only" %>
+            <%= form.select :scope, @search_scopes, { selected: @search_scope },
+              class: "w-full rounded-2xl border-2 border-indigo-600 dark:border-indigo-400 bg-white/90 dark:bg-slate-700/90 px-4 py-3 shadow-lg" %>
+          <% else %>
+            <%= render "image_cores/tag_toggle" %>
+          <% end %>
+        </div>
+
+        <!-- Keyword/Vector Toggle -->
+        <div class="flex items-center gap-3">
+          <label class="inline-flex items-center cursor-pointer">
+            <% if private_library %>
+              <%= form.check_box :mode, { checked: @mode == "vector", class: "sr-only peer", aria: { label: "Vector search" } }, "vector", "keyword" %>
+            <% else %>
+              <input type="checkbox" value="" class="sr-only peer" id="search-toggle-checkbox" onchange="updateText()">
+            <% end %>
+            <div class="relative w-14 h-7 bg-gray-300 dark:bg-gray-700 peer-focus:outline-none peer-focus:ring-4 peer-focus:ring-purple-300 dark:peer-focus:ring-purple-800 rounded-full peer peer-checked:after:translate-x-full rtl:peer-checked:after:-translate-x-full peer-checked:after:border-white after:content-[''] after:absolute after:top-0.5 after:start-[4px] after:bg-white after:border-gray-300 after:border after:rounded-full after:h-6 after:w-6 after:transition-all peer-checked:bg-purple-600"></div>
+            <% if private_library %>
+              <span aria-hidden="true" class="ms-3 text-sm font-medium text-gray-900 dark:text-gray-300 peer-checked:hidden">Keyword</span>
+              <span aria-hidden="true" class="ms-3 hidden text-sm font-medium text-gray-900 dark:text-gray-300 peer-checked:inline">Vector</span>
+            <% else %>
+              <span class="ms-3 text-sm font-medium text-gray-900 dark:text-gray-300" id="search-toggle-text">keyword</span>
+            <% end %>
+          </label>
+        </div>
+        <% if private_library %>
+          <%= form.submit "Search", class: primary_button_classes %>
+        <% end %>
+      </div>
+    <% end %>
+  </div>
+</div>
+
+<% unless private_library %>
+<script>
+  function updateText() {
+      const checkbox = document.getElementById('search-toggle-checkbox');
+      const text = document.getElementById('search-toggle-text');
+      const hiddenField = document.getElementById('checkbox_value');
+      hiddenField.value = checkbox.checked ? '1' : '0';
+      text.textContent = checkbox.checked ? 'Vector' : 'Keyword';
+  }
+</script>
+<% end %>

@@ -1,30 +1,47 @@
-<h1><%= @album.name %></h1>
+<div class="mx-auto w-full max-w-6xl">
+  <div class="mb-8 text-center">
+    <h1 class="text-4xl font-bold bg-gradient-to-r from-indigo-600 to-purple-600 bg-clip-text text-transparent dark:from-indigo-400 dark:to-purple-400"><%= @album.name %></h1>
+  </div>
 
-<% if @owned_memes&.any? %>
-  <%= form_with url: add_item_album_path(@album) do |form| %>
-    <%= form.label :image_core_id, "Meme from your library" %>
-    <%= form.collection_select :image_core_id, @owned_memes, :id, :name %>
-    <%= form.submit "Add to album" %>
-  <% end %>
-<% end %>
-
-<%= render "multi_user/memes", memes: @memes, writable_album: (@album if @album.writable_by?(library_user)) %>
-<% if @album.library_user_id == library_user.id && library_user.can_upload? %>
-  <h2>Share album</h2>
-  <%= form_with url: share_album_path(@album) do |form| %>
-    <%= form.label :email, "Approved user's email" %>
-    <%= form.email_field :email, required: true %>
-    <%= form.select :permission, [["Read-only", "ro"], ["Read and write", "rw"]] %>
-    <%= form.submit "Save access" %>
-  <% end %>
-
-  <ul>
-    <% @album.meme_album_shares.includes(:library_user).each do |share| %>
-      <li>
-        <%= share.library_user.email %> (<%= share.permission.upcase %>)
-        <%= button_to "Revoke", unshare_album_path(@album, library_user_id: share.library_user_id), method: :delete %>
-      </li>
+  <% if @owned_memes&.any? %>
+    <%= render "shared/glass_card", extra_classes: "p-8 mb-8" do %>
+      <%= form_with url: add_item_album_path(@album), class: "flex flex-wrap items-end gap-4" do |form| %>
+        <div class="w-full sm:w-auto">
+          <%= form.label :image_core_id, "Meme from your library", class: "mb-1 block text-sm font-semibold" %>
+          <%= form.collection_select :image_core_id, @owned_memes, :id, :name, {}, class: library_input_classes %>
+        </div>
+        <%= form.submit "Add to album", class: primary_button_classes %>
+      <% end %>
     <% end %>
-  </ul>
-  <%= button_to "Delete album", album_path(@album), method: :delete, form: { onsubmit: "return confirm('Delete this album?')" } %>
-<% end %>
+  <% end %>
+
+  <%= render "multi_user/memes", memes: @memes, writable_album: (@album if @album.writable_by?(library_user)) %>
+
+  <% if @album.library_user_id == library_user.id && library_user.can_upload? %>
+    <%= render "shared/glass_card", extra_classes: "p-8 mt-8" do %>
+      <h2 class="mb-4 text-2xl font-bold text-slate-800 dark:text-white">Share album</h2>
+      <%= form_with url: share_album_path(@album), class: "flex flex-wrap items-end gap-4" do |form| %>
+        <div>
+          <%= form.label :email, "Approved user's email", class: "mb-1 block text-sm font-semibold" %>
+          <%= form.email_field :email, required: true, class: library_input_classes %>
+        </div>
+        <div>
+          <%= form.label :permission, "Access", class: "mb-1 block text-sm font-semibold" %>
+          <%= form.select :permission, [["Read-only", "ro"], ["Read and write", "rw"]], {}, class: library_input_classes %>
+        </div>
+        <%= form.submit "Save access", class: primary_button_classes %>
+      <% end %>
+
+      <ul class="mt-6 space-y-3">
+        <% @album.meme_album_shares.includes(:library_user).each do |share| %>
+          <li class="flex flex-wrap items-center justify-between gap-3 border-b border-gray-200 pb-3 dark:border-gray-700">
+            <span><%= share.library_user.email %> (<%= share.permission.upcase %>)</span>
+            <%= button_to "Revoke", unshare_album_path(@album, library_user_id: share.library_user_id), method: :delete, class: secondary_button_classes %>
+          </li>
+        <% end %>
+      </ul>
+      <%= button_to "Delete album", album_path(@album), method: :delete, class: delete_button_classes,
+        form_class: "mt-6", form: { data: { turbo_confirm: "Delete this album?" } } %>
+    <% end %>
+  <% end %>
+</div>

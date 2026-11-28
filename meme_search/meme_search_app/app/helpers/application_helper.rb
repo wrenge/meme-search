@@ -31,6 +31,10 @@ module ApplicationHelper
     "px-6 py-3 text-white font-semibold bg-gradient-to-r from-emerald-400 to-emerald-600 rounded-2xl shadow-lg hover:shadow-xl hover:scale-105 transition-all"
   end
 
+  def library_input_classes
+    "w-full px-4 py-3 bg-white/90 dark:bg-slate-700/90 border-2 border-indigo-600 dark:border-indigo-400 rounded-2xl shadow-lg focus:ring-indigo-500"
+  end
+
   def secondary_button_classes
     "px-6 py-3 text-gray-700 dark:text-gray-300 font-semibold bg-white/90 dark:bg-slate-700/90 backdrop-blur-lg border border-gray-300 dark:border-gray-600 rounded-2xl shadow-lg hover:shadow-xl transition-all"
   end

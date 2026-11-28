@@ -23,6 +23,19 @@ class MultiUserAccessTest < ActionDispatch::IntegrationTest
     ENV.update(@previous)
   end
 
+  test "sign-in allows same-origin forms and prevents private caching" do
+    get sign_in_path
+
+    assert_response :success
+    assert_equal "same-origin", response.headers["Referrer-Policy"]
+    assert_equal "private, no-store", response.headers["Cache-Control"]
+    assert_select "link[rel=stylesheet][href*='tailwind']"
+    assert_select "link[rel=stylesheet][href*='application']"
+    assert_select "nav#navbar"
+    assert_select "form[action=?][data-turbo=false]", sign_in_path
+    assert_select "a#library_users", count: 0
+  end
+
   test "unknown OIDC emails do not create an account" do
     assert_no_difference "LibraryUser.count" do
       sign_in("unknown@example.com")
@@ -93,17 +106,22 @@ class MultiUserAccessTest < ActionDispatch::IntegrationTest
 
     sign_in("READER@example.com")
     assert_redirected_to library_path
+    follow_redirect!
+    assert_response :success
+    assert_select "button#open_filters_button"
+    assert_select "a#upload_images", count: 0
+    assert_select "a#library_users", count: 0
     get library_media_path(meme)
     assert_response :not_found
     get library_path, params: { query: "this image says all the fucks" }
-    assert_select "img", count: 0
+    assert_select "#search_list_image_cores img", count: 0
     get image_core_path(meme)
     assert_response :not_found
 
     album.meme_album_shares.create!(library_user: reader, permission: "rw")
     get album_path(album)
     assert_response :success
-    assert_select "img", count: 1
+    assert_select "#index_image_cores img", count: 1
     delete remove_item_album_path(album, image_core_id: meme.id)
     assert_response :forbidden
 
@@ -192,7 +210,7 @@ class MultiUserAccessTest < ActionDispatch::IntegrationTest
 
   def assert_search_results(*memes)
     assert_response :success
-    assert_select "img", count: memes.size do |images|
+    assert_select "#search_list_image_cores img", count: memes.size do |images|
       assert_equal memes.map { |meme| library_media_path(meme) }.sort, images.map { |image| image["src"] }.sort
     end
   end

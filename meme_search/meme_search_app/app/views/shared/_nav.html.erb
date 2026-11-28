@@ -1,45 +1,39 @@
 <%# Navigation with Glassmorphism %>
-<nav class="bg-gray-300/80 dark:bg-slate-700/80 backdrop-blur-xl border-b border-white/20 dark:border-white/10 shadow-lg fixed top-0 left-0 right-0 z-50" id="navbar">
+<nav class="bg-gray-300/80 dark:bg-slate-700/80 backdrop-blur-xl border-b border-white/20 dark:border-white/10 shadow-lg <%= multi_user ? "sticky lg:fixed" : "fixed" %> top-0 left-0 right-0 z-50" id="navbar">
   <div class="container mx-auto px-6 py-4">
-    <div class="flex items-center justify-between">
+    <div class="flex items-center justify-between <%= "gap-3 flex-wrap md:flex-nowrap" if multi_user %>">
       <%= link_to 'MemeSearch', root_path, class: "text-2xl font-bold text-slate-800 dark:text-white" %>
 
-      <ul class="flex items-center space-x-8" id="navigation">
-        <li>
-          <%= link_to 'All memes', root_path,
-            id: "all_memes",
-            class: current_page?(root_path) ?
-              "text-black bg-fuchsia-300 px-3 py-2 rounded-xl transition" :
-              "text-slate-800 dark:text-white hover:text-fuchsia-600 dark:hover:text-fuchsia-400 transition px-3 py-2 rounded-lg hover:bg-white/30" %>
-        </li>
-        <li>
-          <%= link_to 'Search memes', search_image_cores_path,
-            id: "search_memes",
-            class: current_page?(search_image_cores_path) ?
-              "text-black bg-fuchsia-300 px-3 py-2 rounded-xl transition" :
-              "text-slate-800 dark:text-white hover:text-fuchsia-600 dark:hover:text-fuchsia-400 transition px-3 py-2 rounded-lg hover:bg-white/30" %>
-        </li>
-        <li>
-          <%= link_to 'Upload', new_image_upload_path,
-            id: "upload_images",
-            class: current_page?(new_image_upload_path) ?
-              "text-black bg-fuchsia-300 px-3 py-2 rounded-xl transition" :
-              "text-slate-800 dark:text-white hover:text-fuchsia-600 dark:hover:text-fuchsia-400 transition px-3 py-2 rounded-lg hover:bg-white/30" %>
-        </li>
-        <li>
-          <%= link_to 'Settings', settings_tag_names_path,
-            id: "settings",
-            class: request.path.start_with?('/settings') ?
-              "text-black bg-fuchsia-300 px-3 py-2 rounded-xl transition" :
-              "text-slate-800 dark:text-white hover:text-fuchsia-600 dark:hover:text-fuchsia-400 transition px-3 py-2 rounded-lg hover:bg-white/30" %>
-        </li>
-        <li>
-          <%= link_to 'About', about_path,
-            id: "about",
-            class: current_page?(about_path) ?
-              "text-black bg-fuchsia-300 px-3 py-2 rounded-xl transition" :
-              "text-slate-800 dark:text-white hover:text-fuchsia-600 dark:hover:text-fuchsia-400 transition px-3 py-2 rounded-lg hover:bg-white/30" %>
-        </li>
+      <% account = library_user if multi_user %>
+      <% links =
+        if account
+          items = [
+            ["All memes", library_path, "all_memes", @library_view == "all"],
+            ["Search memes", library_path(view: "search"), "search_memes", @library_view == "search"]
+          ]
+          items << ["Upload", library_path(view: "upload"), "upload_images", @library_view == "upload"] if account.can_upload?
+          items << ["Albums", library_path(view: "albums"), "albums", @library_view == "albums" || controller_name == "albums"]
+          items << ["Manage users", library_users_path, "library_users", current_page?(library_users_path)] if account.admin?
+          items << ["About", library_path(view: "about"), "about", @library_view == "about"]
+        elsif multi_user
+          []
+        else
+          [
+            ["All memes", root_path, "all_memes", current_page?(root_path)],
+            ["Search memes", search_image_cores_path, "search_memes", current_page?(search_image_cores_path)],
+            ["Upload", new_image_upload_path, "upload_images", current_page?(new_image_upload_path)],
+            ["Settings", settings_tag_names_path, "settings", request.path.start_with?("/settings")],
+            ["About", about_path, "about", current_page?(about_path)]
+          ]
+        end %>
+      <ul class="flex items-center <%= multi_user ? "flex-wrap justify-end gap-x-2 gap-y-3 lg:gap-x-8" : "space-x-8" %>" id="navigation">
+        <% nav_link = "text-slate-800 dark:text-white hover:text-fuchsia-600 dark:hover:text-fuchsia-400 transition px-3 py-2 rounded-lg hover:bg-white/30" %>
+        <% links.each do |label, path, id, active| %>
+          <li><%= link_to label, path, id: id, class: active ? "text-black bg-fuchsia-300 px-3 py-2 rounded-xl transition" : nav_link %></li>
+        <% end %>
+        <% if account %>
+          <li><%= button_to "Sign out", sign_out_path, method: :delete, class: nav_link %></li>
+        <% end %>
         <li>
           <%= render "shared/dark_mode_toggle" %>
         </li>

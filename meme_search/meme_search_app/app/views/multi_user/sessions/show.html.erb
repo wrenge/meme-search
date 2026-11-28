@@ -1,3 +1,8 @@
-<h1>Meme Search</h1>
-<p>Use the email approved by your administrator.</p>
-<%= button_to "Continue with single sign-on", sign_in_path %>
+<div class="mx-auto w-full max-w-md">
+  <%= render "shared/glass_card", extra_classes: "p-8 text-center" do %>
+    <h1 class="mb-2 text-4xl font-bold bg-gradient-to-r from-indigo-600 to-purple-600 bg-clip-text text-transparent dark:from-indigo-400 dark:to-purple-400">Meme Search</h1>
+    <p class="mb-6 text-gray-600 dark:text-gray-400">Use the email approved by your administrator.</p>
+    <%= button_to "Continue with single sign-on", sign_in_path, class: primary_button_classes,
+      form: { data: { turbo: false } } %>
+  <% end %>
+</div>

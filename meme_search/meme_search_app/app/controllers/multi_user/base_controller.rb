@@ -1,6 +1,5 @@
 module MultiUser
   class BaseController < ApplicationController
-    layout "multi_user"
     skip_before_action :redirect_legacy_pages
     before_action :prevent_private_caching
     before_action :require_multi_user_mode
@@ -11,7 +10,8 @@ module MultiUser
 
     def prevent_private_caching
       response.headers["Cache-Control"] = "private, no-store"
-      response.headers["Referrer-Policy"] = "no-referrer"
+      # Keep the Origin header on same-origin forms for Rails CSRF checks.
+      response.headers["Referrer-Policy"] = "same-origin"
     end
 
     def require_multi_user_mode

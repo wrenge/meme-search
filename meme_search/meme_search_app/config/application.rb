@@ -36,6 +36,8 @@ module MemeSearch
         raise "Set a strong, persistent SECRET_KEY_BASE for multi-user mode."
       end
       config.public_file_server.enabled = false
+      require_relative "../lib/static_ui_files"
+      config.middleware.use StaticUiFiles, File.expand_path("../public", __dir__)
       config.session_store :cookie_store, key: "_meme_search_library", secure: Rails.env.production?, same_site: :lax
     end
   end

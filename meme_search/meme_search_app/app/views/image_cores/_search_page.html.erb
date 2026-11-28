@@ -1,0 +1,24 @@
+<!-- Override container constraint for search page -->
+<div class="w-full max-w-full -mx-5">
+  <div class="w-full px-5">
+    <!-- Search Header -->
+    <div class="text-center mb-8 mx-auto max-w-6xl px-4">
+      <h1 class="text-4xl font-bold bg-gradient-to-r from-indigo-600 to-purple-600 bg-clip-text text-transparent dark:from-indigo-400 dark:to-purple-400 mb-2">
+        Search Memes
+      </h1>
+      <p class="text-gray-600 dark:text-gray-400">Find the perfect meme with keyword or vector search</p>
+    </div>
+
+    <%= render "image_cores/search_form", private_library: local_assigns[:private_library] %>
+    <!-- Search Results Container - Full Width, Separate from Search Form -->
+    <div class="flex flex-col items-center justify-center mx-auto max-w-6xl px-4">
+      <div id="search_results" class="w-full min-h-[500px]">
+        <% if !local_assigns[:private_library] || @query.blank? %>
+          <%= render "image_cores/no_search" %>
+        <% else %>
+          <%= render "multi_user/memes", memes: @memes, search: true %>
+        <% end %>
+      </div>
+    </div>
+  </div>
+</div>
