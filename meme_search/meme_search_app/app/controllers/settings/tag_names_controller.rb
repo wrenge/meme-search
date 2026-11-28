@@ -1,10 +1,11 @@
 module Settings
   class TagNamesController < ApplicationController
+    before_action :require_upload_access
     before_action :set_tag_name, only: %i[ show edit update destroy ]
 
     # GET /settings/tag_names
     def index
-      @tag_names = TagName.order(updated_at: :desc)
+      @tag_names = owned_tag_names.order(updated_at: :desc)
       @pagy, @tag_names = pagy(@tag_names)
     end
 
@@ -14,7 +15,7 @@ module Settings
 
     # GET /settings/tag_names/new
     def new
-      @tag_name = TagName.new
+      @tag_name = owned_tag_names.new
     end
 
     # GET /settings/tag_names/1/edit
@@ -23,7 +24,7 @@ module Settings
 
     # POST /settings/tag_names
     def create
-      @tag_name = TagName.new(tag_name_params)
+      @tag_name = owned_tag_names.new(tag_name_params)
 
       respond_to do |format|
         if @tag_name.save
@@ -62,7 +63,7 @@ module Settings
     private
       # Use callbacks to share common setup or constraints between actions.
       def set_tag_name
-        @tag_name = TagName.find(params[:id])
+        @tag_name = owned_tag_names.find(params[:id])
       end
 
       # Only allow a list of trusted parameters through.

@@ -5,6 +5,8 @@ class ImageUploadsController < ApplicationController
   # Allowed file extensions
   ALLOWED_EXTENSIONS = %w[.jpg .jpeg .png .webp].freeze
 
+  before_action :require_upload_access
+
   def new
     # Render the upload form
   end
@@ -16,6 +18,8 @@ class ImageUploadsController < ApplicationController
       render json: { error: "No files selected" }, status: :unprocessable_entity
       return
     end
+
+    return create_library_uploads(uploaded_files) if multi_user?
 
     results = {
       success: [],
@@ -49,6 +53,21 @@ class ImageUploadsController < ApplicationController
   end
 
   private
+
+  # Multi-user uploads go to the user's private upload directory under the media root.
+  def create_library_uploads(uploaded_files)
+    results = { success: [], errors: [] }
+    Array(uploaded_files).each do |file|
+      result = MemeApiIntake.new(file, library_user: current_library_user, describe: false).call
+      if result.success?
+        results[:success] << { success: true, filename: result.filename, size: file.size, path: media_image_core_path(result.image_core) }
+      else
+        results[:errors] << { success: false, filename: file.try(:original_filename).to_s, error: result.error }
+      end
+    end
+
+    render json: results, status: results[:errors].any? ? :unprocessable_entity : :ok
+  end
 
   def process_upload(file, image_path)
     # Validate file size

@@ -91,7 +91,7 @@ module ImageDescriptionProviders
       return stale_attempt_result unless attempt.transition_to_processing!
 
       image_core.reload
-      broadcast_status(image_core)
+      image_core.broadcast_status
 
       unless api_key.present?
         return fail_image(image_core, attempt, "OpenAI API key is required. Add one in Settings or set OPENAI_API_KEY.")
@@ -194,9 +194,8 @@ module ImageDescriptionProviders
         return stale_attempt_result unless attempt.succeed_with_description!(description)
 
         image_core.reload
-        div_id = "description-image-core-id-#{image_core.id}"
-        ActionCable.server.broadcast "image_description_channel", { div_id: div_id, description: description }
-        broadcast_status(image_core)
+        image_core.broadcast_description(description)
+        image_core.broadcast_status
         image_core.refresh_description_embeddings
       end
 
@@ -204,17 +203,8 @@ module ImageDescriptionProviders
         return stale_attempt_result unless attempt&.fail_with_error!(message)
 
         image_core.reload
-        broadcast_status(image_core)
+        image_core.broadcast_status
         Result.new(success: false, message: message, queued: false)
-      end
-
-      def broadcast_status(image_core)
-        div_id = "status-image-core-id-#{image_core.id}"
-        status_html = ApplicationController.renderer.render(
-          partial: "image_cores/generate_status",
-          locals: { img_id: image_core.id, div_id: div_id, status: image_core.status }
-        )
-        ActionCable.server.broadcast "image_status_channel", { div_id: div_id, status_html: status_html }
       end
 
       def base_url

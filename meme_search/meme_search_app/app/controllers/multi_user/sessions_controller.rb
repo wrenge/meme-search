@@ -1,9 +1,9 @@
 module MultiUser
   class SessionsController < BaseController
-    skip_before_action :require_library_user
+    skip_before_action :require_library_access
 
     def show
-      redirect_to library_path if library_user
+      redirect_to root_path if current_library_user
     end
 
     def create
@@ -28,10 +28,8 @@ module MultiUser
       return deny_sign_in unless user
 
       reset_session
-      session[:library_user_id] = user.id
-      session[:library_session_version] = user.session_version
-      session[:library_expires_at] = 12.hours.from_now.to_i
-      redirect_to library_path
+      user.sign_in_session.each { |key, value| session[key] = value }
+      redirect_to root_path
     rescue KeyError, OidcLogin::Error, URI::InvalidURIError
       deny_sign_in
     end

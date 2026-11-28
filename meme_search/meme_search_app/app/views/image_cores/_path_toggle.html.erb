@@ -1,4 +1,4 @@
-<% path_names = ImagePath.all.map {|item| item.name.strip} %>
+<% path_names = owned_image_paths.order(:name).map {|item| item.name.strip} %>
 <div id="path_toggle">
   <%= fields_for :search_paths do |path_fields| %>
     <div class="flex flex-col">

@@ -3,7 +3,7 @@ class ImageEmbeddingsController < ApplicationController
 
   # GET /image_embeddings or /image_embeddings.json
   def index
-    @image_embeddings = ImageEmbedding.all
+    @image_embeddings = owned_image_embeddings
   end
 
   # GET /image_embeddings/1 or /image_embeddings/1.json
@@ -60,7 +60,11 @@ class ImageEmbeddingsController < ApplicationController
   private
     # Use callbacks to share common setup or constraints between actions.
     def set_image_embedding
-      @image_embedding = ImageEmbedding.find(params[:id])
+      @image_embedding = owned_image_embeddings.find(params[:id])
+    end
+
+    def owned_image_embeddings
+      ImageEmbedding.where(image_core_id: owned_memes.select(:id))
     end
 
     # Only allow a list of trusted parameters through.

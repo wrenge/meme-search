@@ -16,7 +16,8 @@
         locals: {
           img_id: image_core.id,
           div_id: "status-image-core-id-#{image_core.id}",
-          status: image_core.status
+          status: image_core.status,
+          actionable: owns_meme?(image_core)
         } %>
     </div>
   </div>

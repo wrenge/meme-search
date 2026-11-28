@@ -531,16 +531,32 @@ docker compose -f docker-compose-local-build.yml up -d --build
 docker compose -f docker-compose-local-build.yml exec -e EMAIL=owner@example.com meme_search bin/rails multi_user:bootstrap
 ```
 
-Bootstrap approves the first admin and assigns the existing directories to
-their private library. Sign in as that admin and use **Manage users** to
-approve more email addresses or disable users. Roles are `readonly`, `upload`,
-and `admin`. Album owners can grant RO or RW per approved email. RW allows a
-user with upload permission to contribute their own memes and remove album
-items. Removing an album item leaves the original in its owner's library.
-In Library, use **Search in** to choose **My albums** or **My albums and shared albums** for keyword or semantic search. **Whole library** includes your unfiled memes as well.
+Bootstrap approves the first admin and assigns the existing directories and
+tags to their private library. Multi-user mode uses the same pages as
+single-user mode (memes, search, upload, settings) and shows each user only
+their own library. It adds sign-in, **Albums** and **Users**.
+
+Roles are `readonly`, `upload`, and `admin`:
+
+- `readonly` users browse and search memes in albums shared with them.
+- `upload` users also upload, edit, tag and describe their own memes, manage
+  their own tags, rescan their directories and create albums.
+- `admin` users also add directories and assign them to a user, change the
+  description model and provider, and manage users.
+
+On **Users**, open a user's details to change their role, disable them, or
+remove them. Removing a user either transfers their directories, memes,
+albums and tags to another user, or deletes that content and their uploaded
+files. Directories that an admin assigned stay on disk.
+
+Album owners can grant RO or RW per approved email. RW allows a user with
+upload permission to contribute their own memes and remove album items.
+Removing an album item leaves the original in its owner's library. Add a meme
+to an album from its details page. On **All memes** and **Search memes**, the
+**Show** / **Search in** filter limits results to your memes, your albums, or
+your albums and shared albums.
 
 To keep the bot upload endpoint active, set `MEME_SEARCH_API_TOKEN` and
-`MEME_SEARCH_BOT_UPLOAD_EMAIL` to an approved upload-capable account. In
-multi-user mode, the authenticated library UI replaces the original web UI.
+`MEME_SEARCH_BOT_UPLOAD_EMAIL` to an approved upload-capable account.
 Keep media outside any reverse proxy document root. To return to single-user
 mode, restore the pre-migration database and storage configuration.

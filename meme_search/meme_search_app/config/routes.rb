@@ -1,14 +1,12 @@
 Rails.application.routes.draw do
+  # Multi-user-only features. The rest of the app uses the same routes in both modes.
   scope module: :multi_user do
     get "/sign-in", to: "sessions#show", as: :sign_in
     post "/sign-in", to: "sessions#create"
     get "/auth/oidc/callback", to: "sessions#callback"
     delete "/sign-out", to: "sessions#destroy", as: :sign_out
-    get "/library", to: "libraries#show", as: :library
-    post "/library/upload", to: "libraries#upload", as: :library_upload
-    get "/library/media/:id", to: "libraries#media", as: :library_media
-    resources :library_users, controller: :users, only: [:index, :create, :update]
-    resources :albums, only: [:show, :create, :destroy] do
+    resources :users, as: :library_users, only: [ :index, :show, :create, :update, :destroy ]
+    resources :albums, only: [ :index, :show, :create, :destroy ] do
       member do
         post :add_item
         delete "items/:image_core_id", to: "albums#remove_item", as: :remove_item
@@ -17,6 +15,9 @@ Rails.application.routes.draw do
       end
     end
   end
+
+  # Old multi-user entry point
+  get "/library", to: redirect("/")
 
   # Token-authenticated, machine-facing API (e.g. the Telegram intake bot)
   namespace :api do
@@ -60,6 +61,7 @@ Rails.application.routes.draw do
       post "bulk_operation_cancel"
     end
     member do
+      get "media"
       post "generate_description"
       post "generate_stopper"
     end

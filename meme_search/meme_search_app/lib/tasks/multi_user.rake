@@ -8,7 +8,7 @@ namespace :multi_user do
     root = MultiUserMode.media_root
     LibraryUser.transaction do
       # Serialize bootstrap and validate mounted legacy directories before assigning ownership.
-      LibraryUser.connection.execute("LOCK TABLE library_users, image_paths IN EXCLUSIVE MODE")
+      LibraryUser.connection.execute("LOCK TABLE library_users, image_paths, tag_names IN EXCLUSIVE MODE")
       paths = ImagePath.where(library_user_id: nil)
       if (first_user = LibraryUser.order(:id).first)
         abort "The bootstrap email does not match the first library user." unless LibraryUser.find_by(email: email) == first_user
@@ -27,6 +27,7 @@ namespace :multi_user do
 
       owner = LibraryUser.create!(email: email, role: "admin")
       assigned = paths.update_all(library_user_id: owner.id)
+      TagName.where(library_user_id: nil).update_all(library_user_id: owner.id)
       puts "Approved the first admin and assigned #{assigned} existing image directories."
     end
   rescue ActiveRecord::RecordInvalid, ArgumentError, SystemCallError => error

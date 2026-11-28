@@ -44,6 +44,11 @@ class ImagePath < ApplicationRecord
 
   private :invalidate_search_pictures, :enqueue_search_pictures
 
+  # Upload directory (relative to the media root) owned by one library user in multi-user mode.
+  def self.library_upload_directory_name(library_user)
+    "direct-uploads/library-#{library_user.id}"
+  end
+
   # Ensure the direct-uploads ImagePath exists
   def self.ensure_direct_uploads_path!
     direct_uploads_path = find_or_initialize_by(name: "direct-uploads")

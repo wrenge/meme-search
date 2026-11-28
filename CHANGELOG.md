@@ -2,6 +2,14 @@
 
 All notable changes to this project will be documented in this file.
 
+## [2.3.1]
+
+- Multi-user mode now uses the same pages and routes as single-user mode, scoped to the signed-in user. It restores filters, meme details and editing, tags, description generation, bulk generation, multi-file upload, path settings and live status updates.
+- Tags and bulk generation runs are now per user. A migration gives each user a copy of the shared tags used on their memes.
+- Added a user details page. Admins can remove a user and either transfer the user's content to another user or delete it.
+- Added an albums page and "Add to album" on meme details pages.
+- Live status updates now use an authenticated, per-user ActionCable stream.
+
 ## [2.3.0]
 
 - Added opt-in OIDC sign-in for Synology DSM and Keycloak. Administrators create accounts, assign email addresses and roles, and control access.

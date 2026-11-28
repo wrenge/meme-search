@@ -4,9 +4,10 @@ require "json"
 
 class ImageCoresController < ApplicationController
   rate_limit to: 20, within: 1.minute, only: [ :search ], with: -> { redirect_to root_path, alert: "Too many requests. Please try again" }
-  before_action :set_image_core, only: %i[ show edit update destroy generate_description ]
+  before_action :set_visible_image_core, only: %i[ show media ]
+  before_action :set_image_core, only: %i[ edit update destroy generate_description generate_stopper ]
   skip_before_action :verify_authenticity_token, only: [ :description_receiver, :status_receiver ]
-  skip_before_action :redirect_legacy_pages, only: [ :description_receiver, :status_receiver ]
+  skip_before_action :require_library_access, only: [ :description_receiver, :status_receiver ]
 
   def status_receiver
     attempt = verified_callback_attempt
@@ -29,13 +30,7 @@ class ImageCoresController < ApplicationController
         return head :unprocessable_entity
       end
 
-    if changed
-      image_core = attempt.image_core.reload
-      img_id = image_core.id
-      div_id = "status-image-core-id-#{image_core.id}"
-      status_html = ApplicationController.renderer.render(partial: "image_cores/generate_status", locals: { img_id: img_id, div_id: div_id, status: image_core.status })
-      ActionCable.server.broadcast "image_status_channel", { div_id: div_id, status_html: status_html }
-    end
+    attempt.image_core.reload.broadcast_status if changed
 
     head :ok
   end
@@ -48,9 +43,8 @@ class ImageCoresController < ApplicationController
 
     if attempt.succeed_with_description!(description)
       image_core = attempt.image_core.reload
-      div_id = "description-image-core-id-#{image_core.id}"
       # update view with newly generated description
-      ActionCable.server.broadcast "image_description_channel", { div_id: div_id, description: description }
+      image_core.broadcast_description(description)
 
       # re-compute embeddings
       image_core.refresh_description_embeddings
@@ -103,9 +97,6 @@ class ImageCoresController < ApplicationController
 
 
   def generate_stopper
-    if @image_core.nil?
-      @image_core = ImageCore.find(params[:id])
-    end
     status = @image_core.status
     if status == "in_queue"
       if queued_provider_for_cancel?(@image_core)
@@ -146,7 +137,7 @@ class ImageCoresController < ApplicationController
 
   def bulk_generate_descriptions
     # Get filtered image cores based on current filter params
-    image_cores = get_filtered_image_cores
+    image_cores = get_filtered_image_cores(owned_memes)
 
     # Filter images to generate descriptions for.
     # Include not_started and done images that have a blank description.
@@ -169,7 +160,7 @@ class ImageCoresController < ApplicationController
     configuration = ImageDescriptionProviders::Configuration.current
     provider = ImageDescriptionProviders::Factory.build(configuration)
     provider_job_options = configuration.job_options
-    operation = ImageDescriptionBulkOperation.create!(
+    operation = owned_bulk_operations.create!(
       provider: provider_name(provider, configuration),
       provider_queued: provider.queued_provider?,
       total_count: images_without_descriptions.count,
@@ -178,7 +169,7 @@ class ImageCoresController < ApplicationController
         selected_tag_names: params[:selected_tag_names],
         selected_path_names: params[:selected_path_names],
         has_embeddings: params[:has_embeddings]
-      }
+      }.merge(multi_user? ? { scope: params[:scope] } : {})
     )
 
     queued_count = 0
@@ -220,20 +211,21 @@ class ImageCoresController < ApplicationController
       format.html { redirect_to image_cores_path(
         selected_tag_names: params[:selected_tag_names],
         selected_path_names: params[:selected_path_names],
-        has_embeddings: params[:has_embeddings]
+        has_embeddings: params[:has_embeddings],
+        scope: (params[:scope] if multi_user?)
       ) }
     end
   end
 
   def bulk_operation_status
-    operation = ImageDescriptionBulkOperation.current
+    operation = owned_bulk_operations.current
     return render json: { error: "No bulk operation in progress" }, status: :not_found unless operation
 
     render json: operation.mark_completed_if_finished!
   end
 
   def bulk_operation_cancel
-    operation = ImageDescriptionBulkOperation.current
+    operation = owned_bulk_operations.current
     return render json: { error: "No bulk operation in progress" }, status: :not_found unless operation
 
     in_queue_images = operation.image_cores.where(status: ImageCore.statuses[:in_queue])
@@ -273,12 +265,13 @@ class ImageCoresController < ApplicationController
 
     @query = search_params["query"]
     @checkbox_value = search_params["checkbox_value"]
+    scope = album_scoped_memes(params[:scope])
     if @checkbox_value == "0" # keyword
       @query = MemeSearchQuery.remove_stopwords(@query)
-      @image_cores = MemeSearchQuery.keyword(@query)
+      @image_cores = MemeSearchQuery.keyword(@query, scope: scope)
     end
     if @checkbox_value == "1" # vector
-      @image_cores = MemeSearchQuery.vector(@query)
+      @image_cores = MemeSearchQuery.vector(@query, scope: scope)
     end
 
     # filter search results via selected tags
@@ -309,17 +302,17 @@ class ImageCoresController < ApplicationController
   # GET /image_cores
   def index
     # Get filtered image cores
-    image_cores = get_filtered_image_cores
+    image_cores = get_filtered_image_cores(album_scoped_memes(params[:scope]))
 
     # Count images that need descriptions — same scope as bulk_generate_descriptions base_scope.
     # Excludes not_started images with a manually-added description, and failed images (they have
     # null descriptions too, which the old OR description IS NULL accidentally included, causing
     # them to be requeued by Generate All and immediately fail again).
-    @images_without_descriptions_count = ImageCore.where(status: [ :not_started, :done ])
+    @images_without_descriptions_count = owned_memes.where(status: [ :not_started, :done ])
       .where("description IS NULL OR description = ?", "")
       .count
 
-    @failed_images_count = ImageCore.where(status: :failed).count
+    @failed_images_count = owned_memes.where(status: :failed).count
 
     # Paginate
     @pagy, @image_cores = pagy(image_cores)
@@ -327,6 +320,25 @@ class ImageCoresController < ApplicationController
 
   # GET /image_cores/1
   def show
+    return unless multi_user? && owns_meme?(@image_core)
+
+    @writable_albums = current_library_user.accessible_albums.order(:name).select { |album| album.writable_by?(current_library_user) }
+  end
+
+  # GET /image_cores/1/media
+  # Serves the image file behind access checks. Multi-user media lives outside public/.
+  def media
+    root = MultiUserMode.media_root
+    file = root.join(@image_core.image_path.name, @image_core.name).cleanpath
+    return head :not_found unless file.to_s.start_with?(root.to_s + File::SEPARATOR) && file.realpath == file && file.file?
+
+    mime = Marcel::MimeType.for(file)
+    return head :not_found unless %w[image/jpeg image/png image/webp image/gif].include?(mime)
+
+    response.headers["X-Content-Type-Options"] = "nosniff"
+    send_file file, type: mime, disposition: "inline", filename: @image_core.name
+  rescue Errno::ENOENT, Errno::EACCES, Errno::ELOOP
+    head :not_found
   end
 
   # GET /image_cores/new
@@ -336,7 +348,6 @@ class ImageCoresController < ApplicationController
 
   # GET /image_cores/1/edit
   def edit
-    @image_core = ImageCore.find(params[:id])
     @image_core.image_tags.build if @image_core.image_tags.empty?
   end
 
@@ -411,60 +422,43 @@ class ImageCoresController < ApplicationController
       configuration.provider
     end
 
-    def get_filtered_image_cores(filter_params = nil)
-      # Use provided filter params or fall back to request params
-      filter_params ||= params
+    def get_filtered_image_cores(base, filter_params = params)
+      image_cores = base.order(updated_at: :desc)
 
-      # Start with all image cores
-      image_cores = ImageCore.order(updated_at: :desc)
+      selected_tag_names = list_param(filter_params[:selected_tag_names])
+      image_cores = image_cores.with_selected_tag_names(selected_tag_names) if selected_tag_names.any?
 
-      # Filter by tags
-      if filter_params[:selected_tag_names].present?
-        selected_tag_names = filter_params[:selected_tag_names].is_a?(String) ?
-          filter_params[:selected_tag_names].split(",").map(&:strip) :
-          filter_params[:selected_tag_names]
-
-        if selected_tag_names.is_a?(Array) && selected_tag_names.length > 0
-          image_cores = image_cores.with_selected_tag_names(selected_tag_names)
-        end
-      end
-
-      # Filter by paths
-      if filter_params[:selected_path_names].present?
-        selected_path_names = filter_params[:selected_path_names].is_a?(String) ?
-          filter_params[:selected_path_names].split(",").map(&:strip) :
-          filter_params[:selected_path_names]
-
-        if selected_path_names.is_a?(Array) && selected_path_names.length > 0
-          image_path_ids = selected_path_names.map { |name| ImagePath.where({ name: name }) }.map { |element| element[0]&.id }.compact
-          keeper_ids = image_cores.select { |item| image_path_ids.include?(item.image_path_id) }.map { |item| item.id }
-          image_cores = ImageCore.where(id: keeper_ids).order(updated_at: :desc)
-        end
+      # The path filter offers (and matches) only the viewer's own directories.
+      selected_path_names = list_param(filter_params[:selected_path_names])
+      if selected_path_names.any?
+        image_cores = image_cores.where(image_path_id: owned_image_paths.where(name: selected_path_names).select(:id))
       end
 
       # Filter by embeddings (only if explicitly set)
       # Note: has_embeddings checkbox defaults to checked (true) in the UI
       # Empty string means "no filter applied" (bulk button passes params[:has_embeddings] which may be nil/empty)
       # Only apply filter if value is "0" (unchecked) or "1" (checked)
-      if filter_params.key?(:has_embeddings) && filter_params[:has_embeddings].present?
-        if filter_params[:has_embeddings] == "1"
-          # Filter to only images WITH embeddings
-          keeper_ids = image_cores.select { |item| item.image_embeddings.length > 0 }.map { |item| item.id }
-          image_cores = ImageCore.where(id: keeper_ids).order(updated_at: :desc)
-        elsif filter_params[:has_embeddings] == "0"
-          # Filter to only images WITHOUT embeddings
-          keeper_ids = image_cores.select { |item| item.image_embeddings.length == 0 }.map { |item| item.id }
-          image_cores = ImageCore.where(id: keeper_ids).order(updated_at: :desc)
-        end
-        # If has_embeddings is empty string or any other value, don't filter (return all)
+      case filter_params[:has_embeddings]
+      when "1" then image_cores = image_cores.where(id: ImageEmbedding.select(:image_core_id))
+      when "0" then image_cores = image_cores.where.not(id: ImageEmbedding.select(:image_core_id))
       end
 
       image_cores
     end
 
+    def list_param(value)
+      list = value.is_a?(String) ? value.split(",") : Array(value)
+      list.map { |item| item.to_s.strip }.reject(&:empty?)
+    end
+
     # Use callbacks to share common setup or constraints between actions.
+    def set_visible_image_core
+      @image_core = visible_memes.find(params[:id])
+    end
+
+    # Actions that change a meme require ownership.
     def set_image_core
-      @image_core = ImageCore.find(params[:id])
+      @image_core = owned_memes.find(params[:id])
     end
 
     # Only allow a list of trusted parameters through.
@@ -484,7 +478,7 @@ class ImageCoresController < ApplicationController
         tag_names = tag_names.split(",").map { |name| name.strip }.reject(&:empty?)
 
         if tag_names.any?
-          tag_names = tag_names.map { |name| TagName.where("LOWER(name) = ?", name.downcase).first }.compact
+          tag_names = tag_names.map { |name| owned_tag_names.where("LOWER(name) = ?", name.downcase).first }.compact
           tag_names_hash = tag_names.map { |tag| { tag_name: tag } }
 
           permitted_params.delete(:image_tags_attributes)

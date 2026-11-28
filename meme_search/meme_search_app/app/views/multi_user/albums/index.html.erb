@@ -1,0 +1,40 @@
+<div class="w-full max-w-5xl px-4 py-8">
+  <div class="flex flex-col sm:flex-row items-center justify-between mb-8">
+    <div>
+      <h1 class="text-4xl font-bold bg-gradient-to-r from-indigo-600 to-purple-600 bg-clip-text text-transparent dark:from-indigo-400 dark:to-purple-400">
+        Albums
+      </h1>
+      <p class="text-gray-600 dark:text-gray-400 mt-2">Your albums and albums shared with you</p>
+    </div>
+  </div>
+
+  <% if upload_allowed? %>
+    <%= render "shared/glass_card", extra_classes: "mb-8" do %>
+      <%= form_with model: MemeAlbum.new, url: albums_path, class: "flex flex-wrap items-end gap-4" do |form| %>
+        <div class="flex-1 min-w-48">
+          <%= form.label :name, "New album", class: "mb-1 block text-sm font-semibold text-gray-700 dark:text-gray-300" %>
+          <%= form.text_field :name, required: true, maxlength: 100, placeholder: "Album name", class: library_input_classes %>
+        </div>
+        <%= form.submit "Create album", class: primary_button_classes %>
+      <% end %>
+    <% end %>
+  <% end %>
+
+  <div id="albums" class="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-3 gap-4">
+    <% @albums.each do |album| %>
+      <%= link_to album_path(album), id: "album_#{album.id}", class: "block bg-white/90 dark:bg-slate-800/90 backdrop-blur-xl border border-white/20 dark:border-white/10 rounded-2xl p-6 shadow-lg hover:shadow-2xl transition-all" do %>
+        <h2 class="text-xl font-bold text-slate-800 dark:text-white"><%= album.name %></h2>
+        <p class="mt-2 text-sm text-gray-600 dark:text-gray-400">
+          <% if album.library_user_id == current_library_user.id %>
+            Owned by you
+          <% else %>
+            Shared by <%= album.library_user.email %>
+          <% end %>
+        </p>
+      <% end %>
+    <% end %>
+  </div>
+  <% if @albums.empty? %>
+    <p class="mt-8 text-center text-gray-600 dark:text-gray-400">No albums yet.</p>
+  <% end %>
+</div>

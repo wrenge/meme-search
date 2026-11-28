@@ -12,9 +12,11 @@ class MemeApiIntake
     end
   end
 
-  def initialize(file, library_user: nil)
+  # describe: false skips queueing description generation (the web upload page leaves it manual).
+  def initialize(file, library_user: nil, describe: true)
     @file = file
     @library_user = library_user
+    @describe = describe
   end
 
   def call
@@ -34,7 +36,7 @@ class MemeApiIntake
     image_core = @library_user ? save_library_upload! : save_legacy_upload!
     return failure("Upload saved but no image record was created") if image_core.nil?
 
-    queue_description_generation!(image_core)
+    queue_description_generation!(image_core) if @describe
     Result.new(success: true, image_core: image_core, filename: image_core.name)
   rescue StandardError => e
     Rails.logger.error "MemeApiIntake failed: #{e.class}: #{e.message}"
@@ -59,7 +61,7 @@ class MemeApiIntake
   end
 
   def save_library_upload!
-    directory_name = "direct-uploads/library-#{@library_user.id}"
+    directory_name = ImagePath.library_upload_directory_name(@library_user)
     root = MultiUserMode.media_root
     directory = root.join(directory_name)
     FileUtils.mkdir_p(directory)

@@ -1,6 +1,8 @@
 require "test_helper"
 
 class ImageDescriptionChannelTest < ActionCable::Channel::TestCase
+  setup { stub_connection(library_user: nil) }
+
   test "subscribes to image_description_channel" do
     subscribe
     assert subscription.confirmed?

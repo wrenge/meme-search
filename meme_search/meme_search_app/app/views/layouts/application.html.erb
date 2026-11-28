@@ -1,5 +1,5 @@
 <!DOCTYPE html>
-<html<%= ' lang="en"'.html_safe if respond_to?(:library_user) %>>
+<html lang="en">
   <head>
     <title><%= content_for(:title) || "Meme search" %></title>
     <meta name="viewport" content="width=device-width,initial-scale=1">
@@ -29,9 +29,9 @@
     </style>
   </head>
   <body class="bg-white dark:bg-slate-800 text-black dark:text-white">
-    <%= render 'shared/nav', multi_user: respond_to?(:library_user) %>
+    <%= render 'shared/nav' %>
     <%# Added pt-28 to account for fixed navbar %>
-    <div class="<%= respond_to?(:library_user) ? "pt-6 lg:pt-28" : "pt-28" %> pb-12 h-full">
+    <div class="pt-28 pb-12 h-full">
       <% flash.each do |key, message| %>
         <%= render partial: "shared/notifications", locals: {key: key, message: message} %>
       <% end %>

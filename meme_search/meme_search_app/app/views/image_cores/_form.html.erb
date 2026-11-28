@@ -1,4 +1,4 @@
-<% tag_names = TagName.all.map {|item| item.name.strip} %>
+<% tag_names = owned_tag_names.order(:name).map {|item| item.name.strip} %>
 <% existing_tag_names = image_core.image_tags.map { |tag| tag.tag_name&.name&.downcase }.compact %>
 <%= form_with(model: image_core, class: "contents") do |form| %>
   <div id="<%dom_id image_core %>" class="flex flex-row space-x-10 mb-5 mt-5">

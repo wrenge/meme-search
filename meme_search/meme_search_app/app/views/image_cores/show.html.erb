@@ -11,8 +11,25 @@
 
   <!-- Action Buttons -->
   <div class="flex flex-row space-x-4 mt-6">
-    <%= link_to "Edit details", [:edit, @image_core], class: edit_button_classes %>
+    <% if owns_meme?(@image_core) %>
+      <%= link_to "Edit details", [:edit, @image_core], class: edit_button_classes %>
+    <% end %>
     <%= link_to "Back to memes", root_path, class: back_button_classes %>
-    <%= button_to "Delete", @image_core, method: :delete,  data: { confirm: 'Are you sure?' }, class: delete_button_classes %>
+    <% if owns_meme?(@image_core) %>
+      <%= button_to "Delete", @image_core, method: :delete,  data: { confirm: 'Are you sure?' }, class: delete_button_classes %>
+    <% end %>
   </div>
+
+  <% if @writable_albums.present? %>
+    <!-- Add to Album (multi-user) -->
+    <%= form_with url: add_item_album_path(@writable_albums.first), method: :post, id: "add_to_album_form",
+      class: "flex flex-wrap items-center justify-center gap-3 mt-6",
+      data: { controller: "album-picker" } do |form| %>
+      <%= form.hidden_field :image_core_id, value: @image_core.id %>
+      <%= select_tag :album_id, options_from_collection_for_select(@writable_albums, :id, :name), id: "album_select",
+        aria: { label: "Album" }, data: { action: "change->album-picker#retarget", album_picker_target: "select" },
+        class: "px-4 py-3 bg-white/90 dark:bg-slate-700/90 border border-gray-200/50 dark:border-gray-600/50 rounded-2xl shadow-lg" %>
+      <%= form.submit "Add to album", class: secondary_button_classes %>
+    <% end %>
+  <% end %>
 </div>

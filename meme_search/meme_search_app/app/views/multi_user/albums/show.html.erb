@@ -1,13 +1,17 @@
-<div class="mx-auto w-full max-w-6xl">
-  <div class="mb-8 text-center">
+<div class="flex flex-col content-center items-center justify-center w-full h-full">
+  <div class="mb-6 text-center">
     <h1 class="text-4xl font-bold bg-gradient-to-r from-indigo-600 to-purple-600 bg-clip-text text-transparent dark:from-indigo-400 dark:to-purple-400"><%= @album.name %></h1>
+    <p class="text-gray-600 dark:text-gray-400 mt-2">
+      <%= @album.library_user_id == current_library_user.id ? "Your album" : "Shared by #{@album.library_user.email}" %>
+      · <%= pluralize(@memes.size, "meme") %>
+    </p>
   </div>
 
   <% if @owned_memes&.any? %>
-    <%= render "shared/glass_card", extra_classes: "p-8 mb-8" do %>
+    <%= render "shared/glass_card", extra_classes: "mb-8 w-full max-w-3xl" do %>
       <%= form_with url: add_item_album_path(@album), class: "flex flex-wrap items-end gap-4" do |form| %>
-        <div class="w-full sm:w-auto">
-          <%= form.label :image_core_id, "Meme from your library", class: "mb-1 block text-sm font-semibold" %>
+        <div class="flex-1 min-w-48">
+          <%= form.label :image_core_id, "Add a meme from your library", class: "mb-1 block text-sm font-semibold text-gray-700 dark:text-gray-300" %>
           <%= form.collection_select :image_core_id, @owned_memes, :id, :name, {}, class: library_input_classes %>
         </div>
         <%= form.submit "Add to album", class: primary_button_classes %>
@@ -15,24 +19,33 @@
     <% end %>
   <% end %>
 
-  <%= render "multi_user/memes", memes: @memes, writable_album: (@album if @album.writable_by?(library_user)) %>
+  <div data-controller="view-switcher" class="w-full">
+    <% if @memes.present? %>
+      <div class="flex justify-center mb-6">
+        <%= render "image_cores/view_switcher_button" %>
+      </div>
+      <%= render "image_cores/meme_views", memes: @memes, writable_album: (@album if @writable) %>
+    <% else %>
+      <p class="mt-8 text-center text-gray-600 dark:text-gray-400">This album is empty.</p>
+    <% end %>
+  </div>
 
-  <% if @album.library_user_id == library_user.id && library_user.can_upload? %>
-    <%= render "shared/glass_card", extra_classes: "p-8 mt-8" do %>
+  <% if @album.library_user_id == current_library_user.id && upload_allowed? %>
+    <%= render "shared/glass_card", extra_classes: "mt-8 w-full max-w-3xl" do %>
       <h2 class="mb-4 text-2xl font-bold text-slate-800 dark:text-white">Share album</h2>
       <%= form_with url: share_album_path(@album), class: "flex flex-wrap items-end gap-4" do |form| %>
-        <div>
-          <%= form.label :email, "Approved user's email", class: "mb-1 block text-sm font-semibold" %>
+        <div class="flex-1 min-w-48">
+          <%= form.label :email, "Approved user's email", class: "mb-1 block text-sm font-semibold text-gray-700 dark:text-gray-300" %>
           <%= form.email_field :email, required: true, class: library_input_classes %>
         </div>
         <div>
-          <%= form.label :permission, "Access", class: "mb-1 block text-sm font-semibold" %>
+          <%= form.label :permission, "Access", class: "mb-1 block text-sm font-semibold text-gray-700 dark:text-gray-300" %>
           <%= form.select :permission, [["Read-only", "ro"], ["Read and write", "rw"]], {}, class: library_input_classes %>
         </div>
         <%= form.submit "Save access", class: primary_button_classes %>
       <% end %>
 
-      <ul class="mt-6 space-y-3">
+      <ul class="mt-6 space-y-3" id="album_shares">
         <% @album.meme_album_shares.includes(:library_user).each do |share| %>
           <li class="flex flex-wrap items-center justify-between gap-3 border-b border-gray-200 pb-3 dark:border-gray-700">
             <span><%= share.library_user.email %> (<%= share.permission.upcase %>)</span>
@@ -41,7 +54,7 @@
         <% end %>
       </ul>
       <%= button_to "Delete album", album_path(@album), method: :delete, class: delete_button_classes,
-        form_class: "mt-6", form: { data: { turbo_confirm: "Delete this album?" } } %>
+        form_class: "mt-6", form: { data: { turbo_confirm: "Delete this album? Memes stay in their libraries." } } %>
     <% end %>
   <% end %>
 </div>

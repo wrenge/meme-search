@@ -49,7 +49,7 @@ class ImageCore < ApplicationRecord
 
   before_destroy :remove_image_text_job
   before_update :invalidate_search_picture, if: -> { will_save_change_to_name? || will_save_change_to_image_path_id? }
-  after_commit :enqueue_search_ranking, on: [:create, :update]
+  after_commit :enqueue_search_ranking, on: [ :create, :update ]
 
   # before save create description embeddings
   # before_save :refresh_description_embeddings
@@ -57,6 +57,26 @@ class ImageCore < ApplicationRecord
   def self.delete_all(*args)
     ImageDescriptionGenerationAttempt.where(image_core_id: all.select(:id)).delete_all
     super
+  end
+
+  # ActionCable stream for a channel. In multi-user mode each owner has a private stream so
+  # descriptions and statuses never reach other users; single-user mode keeps the shared stream.
+  def self.stream_name(channel, library_user_id)
+    library_user_id ? "#{channel}:library_user_#{library_user_id}" : channel
+  end
+
+  def broadcast_status
+    div_id = "status-image-core-id-#{id}"
+    status_html = ApplicationController.renderer.render(
+      partial: "image_cores/generate_status",
+      locals: { img_id: id, div_id: div_id, status: status }
+    )
+    ActionCable.server.broadcast owner_stream("image_status_channel"), { div_id: div_id, status_html: status_html }
+  end
+
+  def broadcast_description(description)
+    ActionCable.server.broadcast owner_stream("image_description_channel"),
+      { div_id: "description-image-core-id-#{id}", description: description }
   end
 
   def active_description_generation_attempt
@@ -154,6 +174,10 @@ class ImageCore < ApplicationRecord
   end
 
   private
+
+    def owner_stream(channel)
+      self.class.stream_name(channel, image_path.library_user_id)
+    end
 
     def invalidate_search_picture
       # A rename changes the media lookup for all versions of the picture.

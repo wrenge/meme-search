@@ -5,7 +5,9 @@
       class: "px-4 py-3 sm:px-6 text-sm sm:text-base font-semibold rounded-t-2xl transition-all #{settings_active_tab_class(:tags)}" %>
     <%= link_to "Paths", settings_image_paths_path,
       class: "px-4 py-3 sm:px-6 text-sm sm:text-base font-semibold rounded-t-2xl transition-all #{settings_active_tab_class(:paths)}" %>
-    <%= link_to "Models", settings_image_to_texts_path,
-      class: "px-4 py-3 sm:px-6 text-sm sm:text-base font-semibold rounded-t-2xl transition-all #{settings_active_tab_class(:models)}" %>
+    <% if admin_allowed? %>
+      <%= link_to "Models", settings_image_to_texts_path,
+        class: "px-4 py-3 sm:px-6 text-sm sm:text-base font-semibold rounded-t-2xl transition-all #{settings_active_tab_class(:models)}" %>
+    <% end %>
   </div>
 </div>

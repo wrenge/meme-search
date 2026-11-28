@@ -1,6 +1,7 @@
 # frozen_string_literal: true
 
 class ImageDescriptionBulkOperation < ApplicationRecord
+  belongs_to :library_user, optional: true
   has_many :image_description_generation_attempts, dependent: :nullify
   has_many :image_cores, through: :image_description_generation_attempts
 

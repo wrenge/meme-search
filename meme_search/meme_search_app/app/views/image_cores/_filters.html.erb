@@ -1,4 +1,3 @@
-<% private_library = local_assigns[:private_library] %>
 <div class="min-w-full flex flex-col items-center">
   <div id="filters_slideover" data-controller="slideover">
     <style>
@@ -24,7 +23,7 @@
       }
     </style>
     <dialog data-slideover-target="dialog" class="slideover h-full max-h-full m-0 w-96 p-0 backdrop:bg-black/80 bg-white/95 dark:bg-slate-800/95 backdrop-blur-xl border-r border-white/20 dark:border-white/10 shadow-2xl">
-      <%= form_with url: (private_library ? library_path : image_cores_path), method: :get do |form| %>
+      <%= form_with url: image_cores_path, method: :get do %>
         <div class="flex flex-col h-full">
           <!-- Header -->
           <div class="p-6 border-b border-gray-200/50 dark:border-gray-700/50">
@@ -34,30 +33,34 @@
 
           <!-- Filter Content -->
           <div class="flex-1 overflow-y-auto p-6 space-y-6">
-            <% if private_library %>
-              <%= form.label :scope, "Search in", class: "mb-3 block text-sm font-semibold text-gray-700 dark:text-gray-300" %>
-              <%= form.select :scope, @search_scopes, { selected: @search_scope }, class: library_input_classes %>
-            <% else %>
-              <!-- Tags Filter -->
+            <% if multi_user? %>
+              <!-- Library Scope Filter (multi-user) -->
               <div class="flex flex-col space-y-3">
-                <%= label_tag :search, 'Tags', class: "text-sm font-semibold text-gray-700 dark:text-gray-300" %>
-                <%= render 'tag_toggle' %>
-              </div>
-
-              <!-- Paths Filter -->
-              <div class="flex flex-col space-y-3">
-                <%= label_tag :search, 'Paths', class: "text-sm font-semibold text-gray-700 dark:text-gray-300" %>
-                <%= render 'path_toggle' %>
-              </div>
-
-              <!-- Has Embeddings Filter -->
-              <div class="bg-gradient-to-br from-indigo-50/50 to-purple-50/50 dark:from-indigo-900/20 dark:to-purple-900/20 border border-indigo-200/50 dark:border-indigo-700/50 rounded-2xl p-4">
-                <div class="flex items-center justify-between">
-                  <%= label_tag :has_embeddings, 'Has embeddings', class: "text-sm font-semibold text-gray-700 dark:text-gray-300" %>
-                  <%= check_box_tag :has_embeddings, "1", true, id: "has_embeddings_checkbox", class:"w-5 h-5 text-indigo-600 bg-white dark:bg-slate-700 border-gray-300 dark:border-gray-600 rounded-lg focus:ring-2 focus:ring-indigo-500 dark:focus:ring-indigo-600 transition cursor-pointer" %>
-                </div>
+                <%= label_tag :scope, 'Show', class: "text-sm font-semibold text-gray-700 dark:text-gray-300" %>
+                <%= select_tag :scope, options_for_select(LibraryAccess::ALBUM_SCOPES, params[:scope]), id: "library_scope_select",
+                  class: "w-full px-4 py-3 bg-white/90 dark:bg-slate-700/90 border border-gray-200/50 dark:border-gray-600/50 rounded-2xl shadow-lg" %>
               </div>
             <% end %>
+
+            <!-- Tags Filter -->
+            <div class="flex flex-col space-y-3">
+              <%= label_tag :search, 'Tags', class: "text-sm font-semibold text-gray-700 dark:text-gray-300" %>
+              <%= render 'tag_toggle' %>
+            </div>
+
+            <!-- Paths Filter -->
+            <div class="flex flex-col space-y-3">
+              <%= label_tag :search, 'Paths', class: "text-sm font-semibold text-gray-700 dark:text-gray-300" %>
+              <%= render 'path_toggle' %>
+            </div>
+
+            <!-- Has Embeddings Filter -->
+            <div class="bg-gradient-to-br from-indigo-50/50 to-purple-50/50 dark:from-indigo-900/20 dark:to-purple-900/20 border border-indigo-200/50 dark:border-indigo-700/50 rounded-2xl p-4">
+              <div class="flex items-center justify-between">
+                <%= label_tag :has_embeddings, 'Has embeddings', class: "text-sm font-semibold text-gray-700 dark:text-gray-300" %>
+                <%= check_box_tag :has_embeddings, "1", true, id: "has_embeddings_checkbox", class:"w-5 h-5 text-indigo-600 bg-white dark:bg-slate-700 border-gray-300 dark:border-gray-600 rounded-lg focus:ring-2 focus:ring-indigo-500 dark:focus:ring-indigo-600 transition cursor-pointer" %>
+              </div>
+            </div>
           </div>
 
           <!-- Footer Actions -->
@@ -83,7 +86,7 @@
       <%= render "image_cores/view_switcher_button" %>
 
       <!-- Bulk Generation Button(s) -->
-      <% if !private_library && @images_without_descriptions_count > 0 %>
+      <% if @images_without_descriptions_count > 0 %>
         <% if @failed_images_count > 0 %>
           <!-- Split button with dropdown when both new and failed images exist -->
           <div class="relative flex" data-controller="dropdown">
@@ -163,7 +166,7 @@
             </span>
           </button>
         <% end %>
-      <% elsif !private_library && @failed_images_count > 0 %>
+      <% elsif @failed_images_count > 0 %>
         <!-- Only failed images exist, no new ones to generate -->
         <button
           type="button"

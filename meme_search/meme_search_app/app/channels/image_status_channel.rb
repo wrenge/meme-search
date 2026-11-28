@@ -1,6 +1,7 @@
 class ImageStatusChannel < ApplicationCable::Channel
   def subscribed
-    stream_from "image_status_channel"
+    # Multi-user connections only receive updates for memes their user owns.
+    stream_from ImageCore.stream_name("image_status_channel", library_user&.id)
   end
 
   def unsubscribed

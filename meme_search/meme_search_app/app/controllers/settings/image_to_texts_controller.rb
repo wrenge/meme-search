@@ -1,7 +1,10 @@
 # frozen_string_literal: true
 
 module Settings
+  # Model and provider settings apply to every user, so multi-user mode limits them to admins.
   class ImageToTextsController < ApplicationController
+    before_action :require_admin_access
+
     def index
       @image_to_texts = ImageToText.order(id: :asc)
       @provider_setting = DescriptionProviderSetting.current

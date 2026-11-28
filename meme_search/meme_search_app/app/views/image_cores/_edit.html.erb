@@ -49,7 +49,7 @@
       <label class="block text-sm font-semibold text-gray-700 dark:text-gray-300 mb-3">
         Tags
       </label>
-      <% tag_names = TagName.all.map {|item| item.name.strip} %>
+      <% tag_names = owned_tag_names.order(:name).map {|item| item.name.strip} %>
       <% image_tags = image_core.image_tags&.map { |tag| tag.tag_name&.name } %>
       <%= form.fields_for :image_tags, @image_core.image_tags.first do |tag_fields| %>
         <div data-controller="multi-select" class="relative">

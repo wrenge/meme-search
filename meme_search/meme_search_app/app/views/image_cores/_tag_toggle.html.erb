@@ -1,4 +1,4 @@
-<% tag_names = TagName.all.map {|item| item.name.strip} %>
+<% tag_names = owned_tag_names.order(:name).map {|item| item.name.strip} %>
 <div id="tag_toggle">
   <%= fields_for :search_tags do |tag_fields| %>
     <div class="flex flex-col">

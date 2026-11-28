@@ -1,0 +1,90 @@
+<div class="w-full max-w-3xl px-4 py-8 space-y-8">
+  <div>
+    <%= link_to "← All users", library_users_path, class: "text-sm text-indigo-600 dark:text-indigo-400 hover:underline" %>
+    <h1 class="mt-2 text-3xl font-bold text-slate-800 dark:text-white break-all"><%= @user.email %></h1>
+    <p class="text-gray-600 dark:text-gray-400 mt-1">
+      <%= @user.role %> · <%= @user.enabled? ? "enabled" : "disabled" %> · approved <%= @user.created_at.to_date.to_fs(:long) %>
+    </p>
+    <% if @user.bot_upload_account? %>
+      <p class="mt-3 text-sm text-amber-700 dark:text-amber-400" id="bot_account_notice">
+        This account receives uploads from the API (MEME_SEARCH_BOT_UPLOAD_EMAIL). Removing or downgrading it stops API uploads.
+      </p>
+    <% end %>
+  </div>
+
+  <%= render "shared/glass_card" do %>
+    <h2 class="mb-4 text-xl font-bold text-slate-800 dark:text-white">Library</h2>
+    <dl class="grid grid-cols-2 sm:grid-cols-4 gap-4 text-center" id="user_stats">
+      <div><dt class="text-sm text-gray-600 dark:text-gray-400">Memes</dt><dd class="text-2xl font-bold"><%= @meme_count %></dd></div>
+      <div><dt class="text-sm text-gray-600 dark:text-gray-400">Directories</dt><dd class="text-2xl font-bold"><%= @image_paths.size %></dd></div>
+      <div><dt class="text-sm text-gray-600 dark:text-gray-400">Albums</dt><dd class="text-2xl font-bold"><%= @albums.size %></dd></div>
+      <div><dt class="text-sm text-gray-600 dark:text-gray-400">Tags</dt><dd class="text-2xl font-bold"><%= @tag_count %></dd></div>
+    </dl>
+    <% if @image_paths.any? %>
+      <h3 class="mt-6 mb-2 text-sm font-semibold text-gray-700 dark:text-gray-300">Directories</h3>
+      <ul class="space-y-1 font-mono text-sm">
+        <% @image_paths.each do |path| %>
+          <li><%= link_to path.name, settings_image_path_path(path), class: "hover:underline" %></li>
+        <% end %>
+      </ul>
+    <% end %>
+    <% if @albums.any? %>
+      <h3 class="mt-6 mb-2 text-sm font-semibold text-gray-700 dark:text-gray-300">Albums</h3>
+      <p class="text-sm"><%= @albums.map(&:name).join(", ") %></p>
+    <% end %>
+    <% if @shared_albums.any? %>
+      <h3 class="mt-6 mb-2 text-sm font-semibold text-gray-700 dark:text-gray-300">Albums shared with this user</h3>
+      <p class="text-sm"><%= @shared_albums.map { |album| "#{album.name} (#{album.library_user.email})" }.join(", ") %></p>
+    <% end %>
+  <% end %>
+
+  <% if @user == current_library_user %>
+    <p class="text-sm text-gray-600 dark:text-gray-400">You cannot change or remove your own account. Ask another admin.</p>
+  <% else %>
+    <%= render "shared/glass_card" do %>
+      <h2 class="mb-4 text-xl font-bold text-slate-800 dark:text-white">Access</h2>
+      <%= form_with model: @user, url: library_user_path(@user), class: "flex flex-wrap items-end gap-4" do |form| %>
+        <div>
+          <%= form.label :role, class: "mb-1 block text-sm font-semibold text-gray-700 dark:text-gray-300" %>
+          <%= form.select :role, LibraryUser.roles.keys, {}, class: library_input_classes %>
+        </div>
+        <div class="flex items-center gap-2 py-3">
+          <%= form.check_box :enabled %>
+          <%= form.label :enabled, "Can sign in", class: "text-sm font-semibold text-gray-700 dark:text-gray-300" %>
+        </div>
+        <%= form.submit "Save changes", class: primary_button_classes %>
+      <% end %>
+      <p class="mt-3 text-xs text-gray-500 dark:text-gray-400">Disabling an account signs it out everywhere and keeps its content.</p>
+    <% end %>
+
+    <div class="bg-red-50/80 dark:bg-red-900/20 border border-red-200/60 dark:border-red-800/60 rounded-3xl p-8 shadow-2xl" id="remove_user">
+      <h2 class="mb-2 text-xl font-bold text-red-700 dark:text-red-400">Remove user</h2>
+      <p class="mb-4 text-sm text-gray-700 dark:text-gray-300">The account is deleted and signed out. Choose what happens to its memes, directories, albums and tags.</p>
+      <%= form_with url: library_user_path(@user), method: :delete, class: "space-y-4",
+        data: { turbo_confirm: "Remove #{@user.email}? This cannot be undone." } do |form| %>
+        <label class="flex items-start gap-3 <%= "opacity-50" if @transfer_candidates.empty? %>">
+          <%= radio_button_tag :content, "transfer", @transfer_candidates.any?, disabled: @transfer_candidates.empty?, class: "mt-1" %>
+          <span>
+            <span class="font-semibold">Transfer content to</span>
+            <%= select_tag :transfer_to_id, options_from_collection_for_select(@transfer_candidates, :id, :email, current_library_user.id),
+              disabled: @transfer_candidates.empty?, aria: { label: "Receiving user" }, class: "mt-2 #{library_input_classes}" %>
+            <span class="block text-xs text-gray-600 dark:text-gray-400 mt-1">Directories, memes, albums and tags move to that user. Tags with the same name are merged.</span>
+          </span>
+        </label>
+        <label class="flex items-start gap-3">
+          <%= radio_button_tag :content, "delete", @transfer_candidates.empty?, class: "mt-1" %>
+          <span class="flex-1">
+            <span class="font-semibold">Delete all content</span>
+            <span class="block text-xs text-gray-600 dark:text-gray-400 mt-1">
+              Deletes the memes, descriptions, albums and tags of this user, and their uploaded files.
+              Files in directories an admin assigned stay on disk.
+            </span>
+            <%= text_field_tag :confirm_email, nil, placeholder: "Type #{@user.email} to confirm", autocomplete: "off",
+              aria: { label: "Confirm email" }, class: "mt-2 #{library_input_classes}" %>
+          </span>
+        </label>
+        <%= form.submit "Remove user", class: delete_button_classes %>
+      <% end %>
+    </div>
+  <% end %>
+</div>

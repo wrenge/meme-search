@@ -1,10 +1,14 @@
 module Settings
   class ImagePathsController < ApplicationController
+    # Registering a directory grants access to server files, so only admins add or change paths.
+    before_action :require_upload_access
+    before_action :require_admin_access, only: %i[ new create edit update ]
     before_action :set_image_path, only: %i[ show edit update destroy rescan ]
+    helper_method :path_owner_options
 
     # GET /settings/image_paths
     def index
-      @image_paths = ImagePath.order(updated_at: :desc)
+      @image_paths = manageable_image_paths.includes(:library_user).order(updated_at: :desc)
       @pagy, @image_paths = pagy(@image_paths)
     end
 
@@ -24,6 +28,7 @@ module Settings
     # POST /settings/image_paths
     def create
       @image_path = ImagePath.new(image_path_params)
+      @image_path.library_user ||= current_library_user if multi_user?
       respond_to do |format|
         if @image_path.save
           # Trigger immediate first scan if auto-scan is enabled
@@ -97,12 +102,27 @@ module Settings
     private
       # Use callbacks to share common setup or constraints between actions.
       def set_image_path
-        @image_path = ImagePath.find(params[:id])
+        @image_path = manageable_image_paths.find(params[:id])
+      end
+
+      def manageable_image_paths
+        admin_allowed? ? ImagePath : owned_image_paths
+      end
+
+      def path_owner_options
+        LibraryUser.order(:email).select(&:can_upload?).map { |user| [ user.email, user.id ] }
       end
 
       # Only allow a list of trusted parameters through.
       def image_path_params
-        params.require(:image_path).permit(:name, :scan_frequency_minutes)
+        permitted = params.require(:image_path).permit(:name, :scan_frequency_minutes, :library_user_id)
+        if multi_user?
+          owner_id = permitted[:library_user_id]
+          permitted.delete(:library_user_id) unless owner_id.present? && path_owner_options.any? { |_email, id| id.to_s == owner_id.to_s }
+        else
+          permitted.delete(:library_user_id)
+        end
+        permitted
       end
   end
 end

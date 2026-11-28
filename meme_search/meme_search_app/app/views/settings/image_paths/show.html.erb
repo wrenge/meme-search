@@ -4,7 +4,9 @@
   <div class="mx-auto">
     <%= render @image_path %>
     <div class="flex flex-wrap gap-2 mt-4">
-      <%= link_to "Edit this directory path", [:edit, :settings, @image_path], class: edit_button_classes %>
+      <% if admin_allowed? %>
+        <%= link_to "Edit this directory path", [:edit, :settings, @image_path], class: edit_button_classes %>
+      <% end %>
       <%= button_to "Rescan directory", rescan_settings_image_path_path(@image_path), method: :post, class: rescan_button_classes %>
       <%= link_to "Back to directory paths", [:settings, :image_paths], class: back_button_classes %>
       <%= button_to "Delete this directory path", [:settings, @image_path], method: :delete,  data: { turbo_confirm: "Are you sure?" }, class: delete_button_classes %>

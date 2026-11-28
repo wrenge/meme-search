@@ -3,7 +3,7 @@ class ImageTagsController < ApplicationController
 
   # GET /image_tags or /image_tags.json
   def index
-    @image_tags = ImageTag.all
+    @image_tags = owned_image_tags
   end
 
   # GET /image_tags/1 or /image_tags/1.json
@@ -60,7 +60,11 @@ class ImageTagsController < ApplicationController
   private
     # Use callbacks to share common setup or constraints between actions.
     def set_image_tag
-      @image_tag = ImageTag.find(params[:id])
+      @image_tag = owned_image_tags.find(params[:id])
+    end
+
+    def owned_image_tags
+      ImageTag.where(image_core_id: owned_memes.select(:id))
     end
 
     # Only allow a list of trusted parameters through.
