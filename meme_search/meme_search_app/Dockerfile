@@ -13,7 +13,8 @@ WORKDIR /rails
 
 # Install base packages
 RUN apt-get update -qq && \
-    apt-get install --no-install-recommends -y curl libjemalloc2 libvips sqlite3 libpq-dev libyaml-dev && \
+    apt-get install --no-install-recommends -y curl libjemalloc2 libvips sqlite3 libpq-dev libyaml-dev \
+      tesseract-ocr tesseract-ocr-eng tesseract-ocr-rus && \
     rm -rf /var/lib/apt/lists /var/cache/apt/archives
 
 # Set production environment

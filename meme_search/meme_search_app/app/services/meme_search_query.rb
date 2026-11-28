@@ -13,13 +13,8 @@ module MemeSearchQuery
   end
 
   def self.vector(query, limit: 10, scope: nil)
-    embeddings = scope ? ImageEmbedding.where(image_core_id: scope.select(:id)) : ImageEmbedding.all
-    return [] unless embeddings.exists?
+    return [] if limit.zero?
 
-    query_embedding = ImageEmbedding.new(snippet: query)
-    query_embedding.compute_embedding
-    neighbors = embeddings.nearest_neighbors(:embedding, query_embedding.embedding, distance: "cosine")
-    ids = neighbors.limit(limit).pluck(:image_core_id).uniq
-    (scope || ImageCore).find(ids)
+    SearchRanking::Engine.new.call(query, limit: limit, scope: scope || ImageCore.all)
   end
 end

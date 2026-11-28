@@ -1,0 +1,8 @@
+ai-edge-litert==2.1.4
+flatbuffers==25.9.23
+huggingface-hub==0.36.2
+numpy==2.4.6
+Pillow==12.2.0
+protobuf==6.33.5
+tokenizers==0.21.4
+transformers==4.49.0

@@ -150,10 +150,15 @@ module ImageDescriptionProviders
       end
 
       def data_uri(image_core)
+        path = image_file(image_core)
+        "data:#{mime_type(path)};base64,#{Base64.strict_encode64(File.binread(path))}"
+      end
+
+      def image_file(image_core)
         path = MultiUserMode.media_root.join(image_core.image_path.name, image_core.name)
         raise "Image file not found: #{path}" unless File.file?(path)
 
-        "data:#{mime_type(path)};base64,#{Base64.strict_encode64(File.binread(path))}"
+        path
       end
 
       def mime_type(path)

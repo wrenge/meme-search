@@ -48,6 +48,8 @@ class ImageCore < ApplicationRecord
   validates :status, presence: true
 
   before_destroy :remove_image_text_job
+  before_update :invalidate_search_picture, if: -> { will_save_change_to_name? || will_save_change_to_image_path_id? }
+  after_commit :enqueue_search_ranking, on: [:create, :update]
 
   # before save create description embeddings
   # before_save :refresh_description_embeddings
@@ -132,6 +134,8 @@ class ImageCore < ApplicationRecord
   end
 
   def refresh_description_embeddings
+    return unless ImageEmbedding.snippet_index_enabled?
+
     # destroy current description embeddings
     begin
       current_embeddings = ImageEmbedding.where({ image_core_id: self.id })
@@ -150,6 +154,19 @@ class ImageCore < ApplicationRecord
   end
 
   private
+
+    def invalidate_search_picture
+      # A rename changes the media lookup for all versions of the picture.
+      SearchRankingDocument.where(image_core_id: id, input: "picture").delete_all
+    end
+
+    def enqueue_search_ranking
+      return unless ENV["MEME_SEARCH_RANKING_CONFIG"].present?
+      return unless previous_changes.keys.intersect?(%w[id description name image_path_id])
+      return if SearchRanking::Configuration.current.indexed_channels.empty?
+
+      IndexSearchRankingJob.perform_later(id)
+    end
 
     def clean_word(text)
       # clean input text - keeping only lower case letters, numbers, punctuation, and single quote symbols

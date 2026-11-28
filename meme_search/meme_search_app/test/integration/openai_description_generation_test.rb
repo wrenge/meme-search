@@ -71,7 +71,7 @@ class OpenaiDescriptionGenerationTest < ActionDispatch::IntegrationTest
 
       assert_requested stub, times: 1
       assert_equal "gpt-4.1", captured_request_body.fetch("model")
-      image_content = captured_request_body.dig("messages", 0, "content").find { |part| part["type"] == "image_url" }
+      image_content = captured_request_body.dig("messages", -1, "content").find { |part| part["type"] == "image_url" }
       assert_match %r{\Adata:image/jpeg;base64,}, image_content.dig("image_url", "url")
     end
 

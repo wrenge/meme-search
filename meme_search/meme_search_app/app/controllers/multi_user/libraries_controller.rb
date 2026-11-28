@@ -1,12 +1,24 @@
 module MultiUser
   class LibrariesController < BaseController
     before_action :require_upload, only: :upload
+    SEARCH_SCOPES = {
+      "Whole library" => "library",
+      "My albums" => "owned_albums",
+      "My albums and shared albums" => "all_albums"
+    }.freeze
 
     def show
       @albums = library_user.accessible_albums.order(:name)
-      @query = params.permit(:query)[:query].to_s.strip.first(200)
-      @mode = params[:mode] == "vector" ? "vector" : "keyword"
-      scope = library_user.accessible_memes
+      search = params.permit(:query, :mode, :scope)
+      @query = search[:query].to_s.strip.first(200)
+      @mode = search[:mode] == "vector" ? "vector" : "keyword"
+      @search_scope = SEARCH_SCOPES.value?(search[:scope]) ? search[:scope] : "library"
+      @search_scopes = SEARCH_SCOPES
+      scope = case @search_scope
+      when "owned_albums" then library_user.album_memes
+      when "all_albums" then library_user.album_memes(include_shared: true)
+      else library_user.accessible_memes
+      end
       @memes = if @query.blank?
         @pagy, memes = pagy(scope.order(id: :desc), limit: 50)
         memes

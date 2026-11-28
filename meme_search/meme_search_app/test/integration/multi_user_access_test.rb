@@ -136,7 +136,66 @@ class MultiUserAccessTest < ActionDispatch::IntegrationTest
     assert_response :not_found
   end
 
+  test "keyword, vector and hybrid search respect owned and shared album scopes" do
+    user = LibraryUser.create!(email: "searcher@example.com", role: "upload")
+    other = LibraryUser.create!(email: "other@example.com", role: "upload")
+    owned_path, other_path = image_paths(:one, :two)
+    owned_path.update_columns(library_user_id: user.id)
+    other_path.update_columns(library_user_id: other.id)
+    ImageEmbedding.where(image_core_id: owned_path.image_cores.select(:id)).delete_all
+    owned_album = user.meme_albums.create!(name: "Mine")
+    shared_album = other.meme_albums.create!(name: "Shared")
+    private_album = other.meme_albums.create!(name: "Private")
+    vector = [1.0] + Array.new($embedding_dimensions - 1, 0.0)
+    owned, unfiled, shared, private_meme = [owned_path, owned_path, other_path, other_path].each_with_index.map do |path, index|
+      path.image_cores.create!(name: "banana-#{index}.jpg", description: "banana").tap do |meme|
+        meme.image_embeddings.create!(snippet: "banana", embedding: vector)
+      end
+    end
+    owned_album.meme_album_items.create!(image_core: owned)
+    shared_album.meme_album_items.create!(image_core: shared)
+    share = shared_album.meme_album_shares.create!(library_user: user, permission: "rw")
+    shared_album.meme_album_items.create!(image_core: owned)
+    share.update!(permission: "ro")
+    private_album.meme_album_items.create!(image_core: private_meme)
+    sign_in(user.email)
+
+    hybrid = SearchRanking::Configuration.new("hybrid" => { "enabled" => true, "channels" => [
+      { "model" => SearchRanking::Configuration.current.embedding_model, "input" => "snippets" },
+      { "model" => "bm25", "input" => "description" }
+    ] })
+    ImageEmbedding.stub(:embed_text, vector) do
+      assert_album_search("keyword", owned, shared, unfiled)
+      assert_album_search("vector", owned, shared, unfiled)
+      SearchRanking::Configuration.stub(:current, hybrid) do
+        assert_album_search("vector", owned, shared, unfiled)
+        share.destroy!
+        get library_path, params: { query: "banana", mode: "vector", scope: "all_albums" }
+        assert_search_results(owned)
+      end
+    end
+  end
+
   private
+
+  def assert_album_search(mode, owned, shared, unfiled)
+    get library_path, params: { query: "banana", mode: mode, scope: "owned_albums" }
+    assert_search_results(owned)
+    assert_select 'select[name=scope] option[value=owned_albums][selected]'
+
+    get library_path, params: { query: "banana", mode: mode, scope: "all_albums" }
+    assert_search_results(owned, shared)
+
+    get library_path, params: { query: "banana", mode: mode }
+    assert_search_results(owned, shared, unfiled)
+  end
+
+  def assert_search_results(*memes)
+    assert_response :success
+    assert_select "img", count: memes.size do |images|
+      assert_equal memes.map { |meme| library_media_path(meme) }.sort, images.map { |image| image["src"] }.sort
+    end
+  end
 
   def stub_discovery(issuer, auth_url, token_url, returned_issuer: issuer)
     stub_request(:get, "#{issuer}/.well-known/openid-configuration").to_return(body: {

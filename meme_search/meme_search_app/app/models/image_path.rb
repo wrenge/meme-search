@@ -26,6 +26,23 @@ class ImagePath < ApplicationRecord
 
   validate :valid_dir
   after_save :list_files_in_directory
+  after_update :invalidate_search_pictures, if: :saved_change_to_name?
+  after_update_commit :enqueue_search_pictures, if: :saved_change_to_name?
+
+  def invalidate_search_pictures
+    SearchRankingDocument.where(image_core_id: image_cores.select(:id), input: "picture").delete_all
+  end
+
+  def enqueue_search_pictures
+    return unless ENV["MEME_SEARCH_RANKING_CONFIG"].present?
+    return unless SearchRanking::Configuration.current.indexed_channels.any? { |channel| channel.input == "picture" }
+
+    image_cores.in_batches do |batch|
+      ActiveJob.perform_all_later(batch.ids.map { |id| IndexSearchRankingJob.new(id) })
+    end
+  end
+
+  private :invalidate_search_pictures, :enqueue_search_pictures
 
   # Ensure the direct-uploads ImagePath exists
   def self.ensure_direct_uploads_path!

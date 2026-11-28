@@ -4,6 +4,8 @@
   <%= form.label :query, "Search memes" %>
   <%= form.search_field :query, value: @query, maxlength: 200 %>
   <%= form.select :mode, [["Keyword", "keyword"], ["Semantic", "vector"]], selected: @mode %>
+  <%= form.label :scope, "Search in" %>
+  <%= form.select :scope, @search_scopes, selected: @search_scope %>
   <%= form.submit "Search" %>
 <% end %>
 

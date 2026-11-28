@@ -245,6 +245,37 @@ The smoke test uses the first indexed sample image that exists under `public/mem
 
 For local inference mode, keep the default `docker compose up` command so the `image_to_text_generator` service starts and can access the same meme volumes as Rails.
 
+For the tested Ollama setup, use `qwen3.5:9b` with Ollama 0.40.19. Set `OPENAI_VISION_MODEL=qwen3.5:9b`, `OPENAI_API_BASE_URL=http://<ollama-host>:11434/v1`, `OPENAI_API_KEY=ollama`, and `OLLAMA_NATIVE_VISION=1` in both Rails services. The native adapter uses the Russian and English caption prompt and disables thinking. It includes a Russian and English Tesseract OCR hint when available. Existing descriptions can be refreshed using bulk description generation.
+
+### Vector search and ranking
+
+The `snippets` channel groups matching vectors by image before applying the result limit. The best snippet distance represents each image. It reuses existing vectors for the configured model.
+
+Set `MEME_SEARCH_RANKING_CONFIG` to the path of a JSON file shared by Rails and the jobs worker. [The example configuration](search-config/ranking.json) defines the following independent options.
+
+| Setting | Behavior |
+| --- | --- |
+| `vectors` | Declares each vector by name with its dimensionality and optional storage. Set `vector` on each vector-backed channel or reranker to reference that name. |
+| `hybrid.enabled` | Runs all configured channels in parallel and combines their results with equal-weight Reciprocal Rank Fusion. When disabled or only one channel is configured, search uses the first channel directly. Defaults to false. |
+| `hybrid.depth` | Number of images retrieved per channel. Defaults to 10. |
+| `reranking.enabled` | Enables ColBERT-style mLateOn reranking for the first candidates. Defaults to false. |
+| `reranking.depth` | Maximum number of candidates reranked. Defaults to 10. |
+
+The example lists `sentence-transformers/LaBSE` first with `input: snippets` and `vector: labse_snippets`. That vector declares 768 dimensions and `storage: image_embeddings` to reuse existing LaBSE embeddings. If the existing table contains vectors of a different size, Rails reports the mismatch at startup and preserves those rows. Supplemental vectors use `search_ranking_documents` by default. The mLateOn dimension is the size of each token vector.
+
+LaBSE and `bm25` also accept `description` for the whole description or `comma_tokens` to split at commas. LaBSE embeds each nonempty comma-separated entry independently and uses the best match per image. BM25 ranks text directly. Rails loads the in-process model from the channel list. Installations without ranking JSON continue to use their existing embedding model setup. Restart Rails and its jobs worker after changing the in-process model or vector dimensions.
+
+Use `google/siglip2-base-patch16-224` with `picture` to match text queries against the original image. The `litert-community/mLateOn` reranker uses `description`. Supply a pinned revision for both and point `inference_url` at the internal inference service. IaC uses `runtime: inference` to identify retrieval channels that need that service.
+
+For a local build, edit a copy of the example JSON and set `MEME_SEARCH_RANKING_CONFIG_DIR` to the directory containing the copy, named `ranking.json`. Start the stack with the search overlay and run the backfill:
+
+```sh
+docker compose -f docker-compose-local-build.yml -f docker-compose.search.yml --profile search-inference up -d --build
+docker compose -f docker-compose-local-build.yml -f docker-compose.search.yml exec meme_search_jobs bin/rails search_ranking:backfill
+```
+
+The inference profile is needed for SigLIP and mLateOn. The first backfill downloads the pinned models and indexes existing images for the enabled channels. New images and description edits queue updates automatically. Rerun the backfill to retry failed images, or set `FORCE=1` to refresh all enabled indexes, including images whose files were replaced in place. If inference is unavailable, search can return the remaining first-stage results or keep their order.
+
 ### Index your memes
 
 You can index your memes by creating your own descriptions, or by generating descriptions automatically, as illustrated below.
@@ -506,6 +537,7 @@ approve more email addresses or disable users. Roles are `readonly`, `upload`,
 and `admin`. Album owners can grant RO or RW per approved email. RW allows a
 user with upload permission to contribute their own memes and remove album
 items. Removing an album item leaves the original in its owner's library.
+In Library, use **Search in** to choose **My albums** or **My albums and shared albums** for keyword or semantic search. **Whole library** includes your unfiled memes as well.
 
 To keep the bot upload endpoint active, set `MEME_SEARCH_API_TOKEN` and
 `MEME_SEARCH_BOT_UPLOAD_EMAIL` to an approved upload-capable account. In

@@ -1,0 +1,31 @@
+{
+  "inference_url": "http://meme_search_inference:8000",
+  "vectors": {
+    "labse_snippets": { "dimensions": 768, "storage": "image_embeddings" },
+    "siglip_pictures": { "dimensions": 768 },
+    "mlateon_tokens": { "dimensions": 128 }
+  },
+  "hybrid": {
+    "enabled": false,
+    "depth": 10,
+    "channels": [
+      { "model": "sentence-transformers/LaBSE", "input": "snippets", "vector": "labse_snippets" },
+      { "model": "bm25", "input": "description" },
+      {
+        "model": "google/siglip2-base-patch16-224",
+        "input": "picture",
+        "vector": "siglip_pictures",
+        "runtime": "inference",
+        "revision": "75de2d55ec2d0b4efc50b3e9ad70dba96a7b2fa2"
+      }
+    ]
+  },
+  "reranking": {
+    "enabled": false,
+    "depth": 10,
+    "model": "litert-community/mLateOn",
+    "input": "description",
+    "vector": "mlateon_tokens",
+    "revision": "835d68d175edefe5bcf80357a854c6e0f4d114b7"
+  }
+}

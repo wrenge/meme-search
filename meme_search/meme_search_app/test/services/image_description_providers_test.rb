@@ -261,7 +261,8 @@ class ImageDescriptionProvidersTest < ActiveSupport::TestCase
         "IMAGE_DESCRIPTION_PROVIDER" => "openai",
         "OPENAI_API_BASE_URL" => "http://openai.test/v1",
         "OPENAI_API_KEY" => "test-key",
-        "OPENAI_VISION_MODEL" => "vision-test"
+        "OPENAI_VISION_MODEL" => "vision-test",
+        "LLM_MAX_TOKENS" => "160"
       }, &block)
     end
 
@@ -279,7 +280,7 @@ class ImageDescriptionProvidersTest < ActiveSupport::TestCase
 
     def openai_request_valid?(request)
       body = JSON.parse(request.body)
-      image_url = body.dig("messages", 0, "content", 1, "image_url", "url")
+      image_url = body.dig("messages", -1, "content", 1, "image_url", "url")
 
       request.headers["Authorization"] == "Bearer test-key" &&
         body["model"] == "vision-test" &&

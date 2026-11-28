@@ -1,0 +1,26 @@
+services:
+  meme_search:
+    environment:
+      MEME_SEARCH_RANKING_CONFIG: /rails/search-config/ranking.json
+      OLLAMA_NATIVE_VISION: "${OLLAMA_NATIVE_VISION:-0}"
+    volumes:
+      - ${MEME_SEARCH_RANKING_CONFIG_DIR:-./search-config}:/rails/search-config:ro
+  meme_search_jobs:
+    environment:
+      MEME_SEARCH_RANKING_CONFIG: /rails/search-config/ranking.json
+      OLLAMA_NATIVE_VISION: "${OLLAMA_NATIVE_VISION:-0}"
+    volumes:
+      - ${MEME_SEARCH_RANKING_CONFIG_DIR:-./search-config}:/rails/search-config:ro
+  meme_search_inference:
+    profiles: [search-inference]
+    build:
+      context: ./meme_search/search_inference
+    environment:
+      SEARCH_MODEL_THREADS: "4"
+      OPENBLAS_NUM_THREADS: "1"
+    volumes:
+      - search-inference-models:/models
+    restart: unless-stopped
+
+volumes:
+  search-inference-models:

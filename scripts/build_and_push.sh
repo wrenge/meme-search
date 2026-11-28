@@ -11,7 +11,7 @@
 #
 # Options:
 #   --platform <arm64|amd64|multi>  Platform to build [default: arm64]
-#   --service <app|python|all>      Service to build [default: all]
+#   --service <app|python|search|all> Service to build [default: all, search is separate]
 #   --registry <hostname>           Container registry hostname [default: ghcr.io]
 #   --user <username>               Registry username [default: neonwatty]
 #   --no-push                       Build locally without pushing
@@ -60,11 +60,11 @@ while [[ $# -gt 0 ]]; do
       ;;
     --service)
       case $2 in
-        app|python|all)
+        app|python|search|all)
           SERVICE=$2
           ;;
         *)
-          echo -e "${RED}Error: Invalid service. Use app, python, or all${NC}"
+          echo -e "${RED}Error: Invalid service. Use app, python, search, or all${NC}"
           exit 1
           ;;
       esac
@@ -89,7 +89,7 @@ while [[ $# -gt 0 ]]; do
       echo ""
       echo "OPTIONS:"
       echo "  --platform <platform>   Platform to build (arm64, amd64, multi) [default: arm64]"
-      echo "  --service <service>     Service to build (app, python, all) [default: all]"
+      echo "  --service <service>     Service to build (app, python, search, all) [default: all]"
       echo "  --registry <hostname>   Container registry hostname [default: ghcr.io]"
       echo "  --user <username>       Registry username [default: neonwatty]"
       echo "  --no-push              Build locally without pushing to registry"
@@ -181,6 +181,10 @@ if [ "$SERVICE" = "python" ] || [ "$SERVICE" = "all" ]; then
   build_service "Python Image-to-Text Service" "./meme_search/image_to_text_generator" "image_to_text_generator"
 fi
 
+if [ "$SERVICE" = "search" ]; then
+  build_service "Search Inference Service" "./meme_search/search_inference" "meme_search_inference"
+fi
+
 echo -e "${GREEN}========================================${NC}"
 echo -e "${GREEN}All builds completed successfully!${NC}"
 echo -e "${GREEN}========================================${NC}"
@@ -193,5 +197,8 @@ if [ "$PUSH_FLAG" = "--push" ]; then
   fi
   if [ "$SERVICE" = "python" ] || [ "$SERVICE" = "all" ]; then
     echo -e "  ${BLUE}${REGISTRY}/${GITHUB_USER}/image_to_text_generator:latest${NC}"
+  fi
+  if [ "$SERVICE" = "search" ]; then
+    echo -e "  ${BLUE}${REGISTRY}/${GITHUB_USER}/meme_search_inference:latest${NC}"
   fi
 fi

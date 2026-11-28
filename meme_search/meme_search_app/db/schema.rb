@@ -10,7 +10,7 @@
 #
 # It's strongly recommended that you check this file into your version control system.
 
-ActiveRecord::Schema[8.0].define(version: 2026_11_27_000000) do
+ActiveRecord::Schema[8.0].define(version: 2026_11_28_000000) do
   # These are extensions that must be enabled in order to support this database
   enable_extension "pg_catalog.plpgsql"
   enable_extension "vector"
@@ -113,6 +113,20 @@ ActiveRecord::Schema[8.0].define(version: 2026_11_27_000000) do
     t.boolean "current", default: false
     t.datetime "created_at", null: false
     t.datetime "updated_at", null: false
+  end
+
+  create_table "search_ranking_documents", force: :cascade do |t|
+    t.bigint "image_core_id", null: false
+    t.string "channel_key", null: false
+    t.string "input", null: false
+    t.string "fingerprint", null: false
+    t.text "source_description"
+    t.vector "embedding"
+    t.binary "token_vectors"
+    t.datetime "created_at", null: false
+    t.datetime "updated_at", null: false
+    t.index ["channel_key", "image_core_id"], name: "idx_on_channel_key_image_core_id_19d54be891"
+    t.index ["image_core_id"], name: "index_search_ranking_documents_on_image_core_id"
   end
 
   create_table "solid_queue_blocked_executions", force: :cascade do |t|
@@ -298,6 +312,7 @@ ActiveRecord::Schema[8.0].define(version: 2026_11_27_000000) do
   add_foreign_key "meme_album_items", "meme_albums", on_delete: :cascade
   add_foreign_key "meme_album_shares", "library_users"
   add_foreign_key "meme_album_shares", "meme_albums", on_delete: :cascade
+  add_foreign_key "search_ranking_documents", "image_cores", on_delete: :cascade
   add_foreign_key "solid_queue_blocked_executions", "solid_queue_jobs", column: "job_id", on_delete: :cascade
   add_foreign_key "solid_queue_claimed_executions", "solid_queue_jobs", column: "job_id", on_delete: :cascade
   add_foreign_key "solid_queue_failed_executions", "solid_queue_jobs", column: "job_id", on_delete: :cascade

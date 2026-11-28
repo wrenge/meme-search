@@ -67,7 +67,7 @@ module Settings
 
     def test_openai_settings
       setting = DescriptionProviderSetting.current
-      result = ImageDescriptionProviders::OpenaiProvider.new.test_connection
+      result = ImageDescriptionProviders::Factory.openai.test_connection
 
       setting.openai_last_test_status = result.success? ? "passed" : "failed"
       setting.openai_last_tested_at = Time.current

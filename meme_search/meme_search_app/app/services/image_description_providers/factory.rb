@@ -7,9 +7,17 @@ module ImageDescriptionProviders
       when "local", ""
         LocalProvider.new
       when "openai"
-        OpenaiProvider.new(configuration)
+        openai(configuration)
       else
         raise ArgumentError, "Unknown image description provider: #{configuration.provider}"
+      end
+    end
+
+    def self.openai(configuration = Configuration.current)
+      if ENV["OLLAMA_NATIVE_VISION"] == "1" && configuration.openai_model == OllamaProvider::MODEL
+        OllamaProvider.new(configuration)
+      else
+        OpenaiProvider.new(configuration)
       end
     end
   end

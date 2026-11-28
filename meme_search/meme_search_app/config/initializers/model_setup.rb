@@ -1,32 +1,30 @@
 require "informers"
 
-embedding_model_name = ENV.fetch("EMBEDDING_MODEL", "sentence-transformers/all-MiniLM-L6-v2")
-baked_model_name     = ENV.fetch("BAKED_EMBEDDING_MODEL", "sentence-transformers/all-MiniLM-L6-v2")
+loaded_model_name = loaded_dimensions = nil
+$embedding_model = $embedding_dimensions = nil
+Rails.application.config.to_prepare do
+  configuration = SearchRanking::Configuration.current
+  embedding_model_name = configuration.embedding_model
 
-# Route cache dir: fallback model uses the baked-in image path (never shadowed
-# by the volume mount); custom models use the volume-mounted path so downloads
-# persist across restarts. informers uses Informers.cache_dir (backed by XDG_CACHE_HOME).
-Informers.cache_dir = embedding_model_name == baked_model_name \
-  ? "/rails/models-default/informers" \
-  : "/rails/models/informers"
+  if embedding_model_name != loaded_model_name
+    baked_model_name = ENV.fetch("BAKED_EMBEDDING_MODEL", SearchRanking::Configuration::DEFAULT_EMBEDDING_MODEL)
 
-$embedding_model = Informers.pipeline("embedding", embedding_model_name)
-
-test_vector = $embedding_model.call("test")
-$embedding_dimensions = test_vector.length
-
-begin
-  db_col = ActiveRecord::Base.connection.columns("image_embeddings").find { |c| c.name == "embedding" }
-  db_limit = db_col&.limit
-  if db_limit && $embedding_dimensions != db_limit
-    Rails.logger.info "[EmbeddingSync] Column dimension changed: #{db_limit} → #{$embedding_dimensions}. Migrating..."
-    conn = ActiveRecord::Base.connection
-    conn.execute("DELETE FROM image_embeddings")
-    conn.execute("ALTER TABLE image_embeddings DROP COLUMN embedding")
-    conn.execute("ALTER TABLE image_embeddings ADD COLUMN embedding vector(#{$embedding_dimensions.to_i})")
-    Rails.logger.info "[EmbeddingSync] Done. Existing embeddings cleared — regenerate from the UI."
+    # Keep the baked model separate from models downloaded to the mounted volume.
+    Informers.cache_dir = embedding_model_name == baked_model_name ? "/rails/models-default/informers" : "/rails/models/informers"
+    model = Informers.pipeline("embedding", embedding_model_name) if embedding_model_name
+    loaded_dimensions = model&.call("test")&.length
+    $embedding_model = model
+    loaded_model_name = embedding_model_name
   end
-rescue ActiveRecord::NoDatabaseError, ActiveRecord::StatementInvalid,
-       ActiveRecord::ConnectionNotEstablished, PG::Error => e
-  Rails.logger.warn "Could not validate embedding dimensions against DB: #{e.message}"
+
+  expected_dimensions = configuration.local_dimensions
+  if expected_dimensions && loaded_dimensions != expected_dimensions
+    raise ArgumentError, "#{embedding_model_name} produces #{loaded_dimensions} dimensions, configured for #{expected_dimensions}"
+  end
+
+  snippet_vector = configuration.snippet_vector
+  $embedding_dimensions = snippet_vector && loaded_dimensions
+  if snippet_vector
+    SearchRanking::SnippetIndex.prepare!(dimensions: loaded_dimensions, vector_name: snippet_vector.name)
+  end
 end
