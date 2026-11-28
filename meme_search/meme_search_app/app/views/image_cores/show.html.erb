@@ -1,35 +1,81 @@
-<div class="flex flex-col h-full items-center justify-center px-4 py-8">
-  <!-- Page Header -->
-  <div class="text-center mb-6">
-    <h1 class="text-3xl font-bold text-gray-800 dark:text-white">Meme Details</h1>
+<% owner = owns_meme?(@image_core) %>
+<% back_url = @album ? album_path(@album) : root_path %>
+<% absolute_path, image_name = absolute_image_path(@image_core) %>
+<div class="w-full max-w-5xl"
+  data-controller="meme-nav dialog"
+  data-meme-nav-previous-value="<%= image_core_path(@previous_meme, album_id: @album&.id) if @previous_meme %>"
+  data-meme-nav-next-value="<%= image_core_path(@next_meme, album_id: @album&.id) if @next_meme %>"
+  data-meme-nav-back-value="<%= back_url %>">
+
+  <!-- Top bar -->
+  <div class="flex items-center justify-between mb-4" id="meme_toolbar">
+    <%= icon_link "arrow-left", @album ? "Back to #{@album.name}" : "Back to memes", back_url, id: "back_to_memes" %>
+    <div class="flex items-center gap-1">
+      <%= icon_link "download", "Download", multi_user? ? media_image_core_path(@image_core, download: 1) : absolute_path,
+        download: image_name, data: { turbo: false }, id: "download_meme" %>
+      <% if owner %>
+        <%= icon_link "pencil", "Edit", edit_image_core_path(@image_core), id: "edit_meme" %>
+        <%= icon_button_to "trash", "Delete", @image_core, method: :delete, form_class: "inline-flex",
+          form: { data: { turbo_confirm: "Delete this meme? This cannot be undone." } }, id: "delete_meme" %>
+        <div class="relative" data-controller="dropdown">
+          <%= icon_button "more", "More", id: "meme_more_button", data: { action: "dropdown#toggle" }, aria: { haspopup: "menu" } %>
+          <div data-dropdown-target="menu" role="menu" id="meme_more_menu"
+            class="hidden absolute right-0 top-full mt-2 w-56 py-2 bg-white dark:bg-slate-800 border border-gray-200 dark:border-gray-700 rounded-xl shadow-xl z-50">
+            <% if multi_user? %>
+              <%= menu_button "folder-plus", "Add to albums", id: "add_to_albums_button",
+                data: { action: "dropdown#close dialog#open", dialog_id_param: "album_picker_dialog" } %>
+            <% end %>
+            <%= menu_button_to "sparkles", "Generate description", generate_description_image_core_path(@image_core) %>
+            <% if @vector_entries.any? %>
+              <%= menu_button_to "refresh", "Refresh vectors", refresh_vectors_image_core_path(@image_core) %>
+            <% end %>
+          </div>
+        </div>
+      <% end %>
+    </div>
   </div>
 
-  <!-- Glassmorphic Card Wrapper -->
-  <div class="bg-white/90 dark:bg-slate-800/90 backdrop-blur-xl border border-white/20 dark:border-white/10 rounded-3xl p-8 shadow-2xl max-w-3xl w-full">
-    <%= render partial: "image_core_detail", locals: {image_core: @image_core} %>
+  <!-- Viewer with previous / next arrows -->
+  <div class="flex items-center gap-2">
+    <div class="w-10 shrink-0">
+      <%= icon_link "chevron-left", "Previous meme (←)", image_core_path(@previous_meme, album_id: @album&.id), id: "previous_meme" if @previous_meme %>
+    </div>
+    <div class="flex-1 min-w-0 bg-white/90 dark:bg-slate-800/90 backdrop-blur-xl border border-white/20 dark:border-white/10 rounded-3xl p-8 shadow-2xl">
+      <%= render partial: "image_core_detail", locals: { image_core: @image_core } %>
+    </div>
+    <div class="w-10 shrink-0">
+      <%= icon_link "chevron-right", "Next meme (→)", image_core_path(@next_meme, album_id: @album&.id), id: "next_meme" if @next_meme %>
+    </div>
   </div>
 
-  <!-- Action Buttons -->
-  <div class="flex flex-row space-x-4 mt-6">
-    <% if owns_meme?(@image_core) %>
-      <%= link_to "Edit details", [:edit, @image_core], class: edit_button_classes %>
-    <% end %>
-    <%= link_to "Back to memes", root_path, class: back_button_classes %>
-    <% if owns_meme?(@image_core) %>
-      <%= button_to "Delete", @image_core, method: :delete,  data: { confirm: 'Are you sure?' }, class: delete_button_classes %>
-    <% end %>
-  </div>
+  <!-- Search vectors -->
+  <% if @vector_entries.any? %>
+    <section class="mx-12 mt-6 bg-white/90 dark:bg-slate-800/90 border border-white/20 dark:border-white/10 rounded-3xl p-6 shadow-xl" id="image_vectors">
+      <h2 class="text-sm font-semibold text-gray-700 dark:text-gray-300 mb-3">Search vectors</h2>
+      <ul class="divide-y divide-gray-200/60 dark:divide-gray-700/60">
+        <% @vector_entries.each do |entry| %>
+          <% badge = { indexed: ["Indexed", "bg-emerald-100 text-emerald-800 dark:bg-emerald-900/40 dark:text-emerald-300"],
+                       outdated: ["Outdated", "bg-amber-100 text-amber-800 dark:bg-amber-900/40 dark:text-amber-300"],
+                       missing: ["Missing", "bg-red-100 text-red-800 dark:bg-red-900/40 dark:text-red-300"],
+                       no_description: ["Needs a description", "bg-gray-100 text-gray-700 dark:bg-gray-700 dark:text-gray-300"] }.fetch(entry.status) %>
+          <li class="flex flex-wrap items-center justify-between gap-2 py-2 text-sm">
+            <span>
+              <span class="font-medium"><%= entry.label %></span>
+              <span class="block font-mono text-xs text-gray-500 dark:text-gray-400"><%= entry.model %></span>
+            </span>
+            <span class="flex items-center gap-2">
+              <% if entry.count.positive? %>
+                <span class="text-xs text-gray-500 dark:text-gray-400"><%= pluralize(entry.count, "vector") %></span>
+              <% end %>
+              <span class="px-2 py-0.5 rounded-full text-xs font-semibold <%= badge.last %>"><%= badge.first %></span>
+            </span>
+          </li>
+        <% end %>
+      </ul>
+    </section>
+  <% end %>
 
-  <% if @writable_albums.present? %>
-    <!-- Add to Album (multi-user) -->
-    <%= form_with url: add_item_album_path(@writable_albums.first), method: :post, id: "add_to_album_form",
-      class: "flex flex-wrap items-center justify-center gap-3 mt-6",
-      data: { controller: "album-picker" } do |form| %>
-      <%= form.hidden_field :image_core_id, value: @image_core.id %>
-      <%= select_tag :album_id, options_from_collection_for_select(@writable_albums, :id, :name), id: "album_select",
-        aria: { label: "Album" }, data: { action: "change->album-picker#retarget", album_picker_target: "select" },
-        class: "px-4 py-3 bg-white/90 dark:bg-slate-700/90 border border-gray-200/50 dark:border-gray-600/50 rounded-2xl shadow-lg" %>
-      <%= form.submit "Add to album", class: secondary_button_classes %>
-    <% end %>
+  <% if owner && multi_user? %>
+    <%= render "image_cores/album_picker_dialog", image_core_ids: [ @image_core.id ] %>
   <% end %>
 </div>

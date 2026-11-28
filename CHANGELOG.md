@@ -2,6 +2,15 @@
 
 All notable changes to this project will be documented in this file.
 
+## [2.4.0]
+
+- Meme page: icon toolbar with tooltips (back in the upper left, download, edit, delete and a "more" menu with add to albums, generate description and refresh vectors). Previous and next arrows, also bound to the ← and → keys, with Esc to go back. Arrows stay inside an album when opened from one. A section lists the meme's search vectors and their state.
+- Selection on the memes page and on album pages: check a card (Shift+click selects a range), then act on all selected memes from a top bar (add to albums, delete, generate descriptions, refresh vectors). Esc or the clear button empties the selection.
+- "Add to albums" window: search and pick several albums or create a new one.
+- Album page: icon top bar to add memes (searchable grid window), share (pick an approved user, change or revoke access), delete the album, and remove selected memes.
+- New Jobs page: live counts and progress for description generation and search vectors, with "Missing" buttons to backfill.
+- Icons from Lucide (ISC license).
+
 ## [2.3.1]
 
 - Multi-user mode now uses the same pages and routes as single-user mode, scoped to the signed-in user. It restores filters, meme details and editing, tags, description generation, bulk generation, multi-file upload, path settings and live status updates.

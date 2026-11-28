@@ -2,18 +2,42 @@
 
   <%= render "bulk_progress" %>
 
-  <div data-controller="view-switcher">
+  <div data-controller="view-switcher selection dialog">
+
+  <% if upload_allowed? %>
+    <%= render "shared/selection_bar" do %>
+      <% if multi_user? %>
+        <%= icon_button "folder-plus", "Add to album", id: "selection_add_to_album",
+          data: { action: "dialog#open", dialog_id_param: "album_picker_dialog" } %>
+      <% end %>
+      <%= icon_button_to "trash", "Delete", bulk_destroy_image_cores_path, id: "selection_delete", form_class: "inline-flex",
+        form: { data: { action: "submit->selection#fillIds", turbo_confirm: "Delete the selected memes? This cannot be undone." } } %>
+      <div class="relative" data-controller="dropdown">
+        <%= icon_button "more", "More", id: "selection_more", data: { action: "dropdown#toggle" }, aria: { haspopup: "menu" } %>
+        <div data-dropdown-target="menu" role="menu"
+          class="hidden absolute right-0 top-full mt-2 w-56 py-2 bg-white dark:bg-slate-800 border border-gray-200 dark:border-gray-700 rounded-xl shadow-xl z-50">
+          <%= menu_button_to "sparkles", "Generate description", bulk_generate_descriptions_image_cores_path,
+            form: { data: { action: "submit->selection#fillIds" } } %>
+          <% if search_vectors_enabled? %>
+            <%= menu_button_to "refresh", "Refresh vectors", bulk_refresh_vectors_image_cores_path,
+              form: { data: { action: "submit->selection#fillIds" } } %>
+          <% end %>
+        </div>
+      </div>
+    <% end %>
+  <% end %>
 
   <%= render "filters" %>
 
   <%# Active Filter Chips Display %>
   <%= render "filter_chips" %>
 
-    <%= render "image_cores/meme_views", memes: @image_cores %>
+    <%= render "image_cores/meme_views", memes: @image_cores, selectable: upload_allowed? %>
+
+  <%= render "image_cores/album_picker_dialog" if multi_user? && upload_allowed? %>
   </div>
   <!-- Pagination (No changes to this) -->
   <div id="index_image_cores_pagination" class="pagy-nav flex pb-5 justify-center center-content bg-white dark:bg-slate-800">
     <%== pagy_nav(@pagy) if @pagy.pages > 1 %>
   </div>
 </div>
- 

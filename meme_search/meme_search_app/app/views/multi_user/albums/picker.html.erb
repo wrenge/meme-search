@@ -1,0 +1,22 @@
+<turbo-frame id="album_picker">
+  <% if @memes.any? %>
+    <div class="grid grid-cols-3 sm:grid-cols-4 md:grid-cols-6 gap-2" id="album_picker_grid">
+      <% @memes.each do |meme| %>
+        <% path, name = absolute_image_path(meme) %>
+        <div class="group relative rounded-xl cursor-pointer data-[selected=true]:ring-4 data-[selected=true]:ring-indigo-500"
+          data-selection-target="item" data-meme-id="<%= meme.id %>" data-selected="false"
+          data-action="click->selection#open" title="<%= name %>">
+          <%= image_tag path, alt: name, loading: "lazy", class: "w-full aspect-square object-cover rounded-xl" %>
+          <%= render "image_cores/select_button" %>
+        </div>
+      <% end %>
+    </div>
+    <div class="pagy-nav flex justify-center mt-4">
+      <%== pagy_nav(@pagy) if @pagy.pages > 1 %>
+    </div>
+  <% else %>
+    <p class="text-sm text-gray-600 dark:text-gray-400">
+      <%= @query.present? ? "No memes match \"#{@query}\"." : "All your memes are already in this album." %>
+    </p>
+  <% end %>
+</turbo-frame>

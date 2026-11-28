@@ -1,0 +1,123 @@
+<div class="w-full max-w-4xl px-4 py-8">
+  <div class="mb-8">
+    <h1 class="text-4xl font-bold bg-gradient-to-r from-indigo-600 to-purple-600 bg-clip-text text-transparent dark:from-indigo-400 dark:to-purple-400">Jobs</h1>
+    <p class="text-gray-600 dark:text-gray-400 mt-2">Background work on <%= multi_user? ? "your memes" : "the library" %>. Updates every few seconds.</p>
+  </div>
+
+  <%= turbo_frame_tag "jobs_status", data: { controller: "auto-refresh", auto_refresh_url_value: jobs_path }, class: "block space-y-6" do %>
+    <% card = "bg-white/90 dark:bg-slate-800/90 border border-white/20 dark:border-white/10 rounded-3xl p-6 shadow-xl" %>
+    <% action_button = "inline-flex items-center gap-2 px-4 py-2 rounded-xl text-sm font-semibold text-white bg-indigo-600 hover:bg-indigo-700 cursor-pointer" %>
+
+    <!-- Description generation -->
+    <section class="<%= card %>" id="description_jobs">
+      <div class="flex flex-wrap items-start justify-between gap-4">
+        <div class="flex items-center gap-3">
+          <span class="p-2 rounded-xl bg-indigo-100 text-indigo-700 dark:bg-indigo-900/40 dark:text-indigo-300"><%= icon "sparkles" %></span>
+          <div>
+            <h2 class="text-xl font-bold">Description generation</h2>
+            <p class="text-sm text-gray-600 dark:text-gray-400">Describes memes with the current model so they can be searched.</p>
+          </div>
+        </div>
+        <div class="flex flex-wrap gap-2">
+          <%= button_to bulk_generate_descriptions_image_cores_path, class: action_button, id: "generate_missing_descriptions",
+            disabled: @descriptions[:missing].zero?, form: { data: { turbo_frame: "_top" } } do %>
+            <%= icon "sparkles", classes: "w-4 h-4" %> Missing
+          <% end %>
+          <% if @descriptions[:failed].positive? %>
+            <%= button_to bulk_generate_descriptions_image_cores_path, params: { include_failed: "1" }, id: "generate_missing_and_failed",
+              class: action_button.sub("bg-indigo-600 hover:bg-indigo-700", "bg-rose-600 hover:bg-rose-700"), form: { data: { turbo_frame: "_top" } } do %>
+              <%= icon "refresh", classes: "w-4 h-4" %> Missing + failed
+            <% end %>
+          <% end %>
+        </div>
+      </div>
+
+      <dl class="mt-6 grid grid-cols-2 sm:grid-cols-4 gap-4 text-center">
+        <% { "Missing" => [:missing, "text-gray-800 dark:text-white"], "Waiting" => [:in_queue, "text-amber-600 dark:text-amber-400"],
+             "Running" => [:processing, "text-blue-600 dark:text-blue-400"], "Failed" => [:failed, "text-red-600 dark:text-red-400"] }.each do |label, (key, color)| %>
+          <div id="descriptions_<%= key %>">
+            <dt class="text-sm text-gray-600 dark:text-gray-400"><%= label %></dt>
+            <dd class="text-2xl font-bold <%= color %>"><%= @descriptions[key] %></dd>
+          </div>
+        <% end %>
+      </dl>
+
+      <% if @operations.any? %>
+        <h3 class="mt-6 mb-3 text-sm font-semibold text-gray-700 dark:text-gray-300">Running batches</h3>
+        <ul class="space-y-4" id="bulk_operations">
+          <% @operations.each do |operation, snapshot| %>
+            <% counts = snapshot[:status_counts] %>
+            <% finished = counts[:done] + counts[:failed] %>
+            <% percent = operation.total_count.positive? ? (finished * 100 / operation.total_count) : 100 %>
+            <li>
+              <div class="flex items-center justify-between gap-3 text-sm mb-1">
+                <span>
+                  <span class="font-semibold"><%= operation.provider == "openai" ? "OpenAI" : "Local model" %></span>
+                  · started <%= time_ago_in_words(operation.started_at) %> ago
+                </span>
+                <span class="flex items-center gap-2">
+                  <span class="font-bold"><%= finished %> / <%= operation.total_count %></span>
+                  <% if operation == @current_operation %>
+                    <%= button_to bulk_operation_cancel_image_cores_path, class: "#{IconsHelper::ICON_BUTTON_CLASSES} w-8 h-8", aria: { label: "Cancel batch" },
+                      form: { data: { turbo_frame: "_top", turbo_confirm: "Cancel the waiting memes of this batch?" } } do %>
+                      <%= icon "ban", classes: "w-4 h-4" %>
+                    <% end %>
+                  <% end %>
+                </span>
+              </div>
+              <div class="w-full h-2 rounded-full bg-gray-200 dark:bg-gray-700 overflow-hidden" role="progressbar"
+                aria-valuemin="0" aria-valuemax="100" aria-valuenow="<%= percent %>" aria-label="Batch progress">
+                <div class="h-full bg-gradient-to-r from-emerald-500 to-teal-600" style="width: <%= percent %>%"></div>
+              </div>
+              <p class="mt-1 text-xs text-gray-600 dark:text-gray-400">
+                <%= counts[:in_queue] %> waiting · <%= counts[:processing] %> running · <%= counts[:done] %> done · <%= counts[:failed] %> failed
+              </p>
+            </li>
+          <% end %>
+        </ul>
+      <% end %>
+    </section>
+
+    <!-- Search vectors -->
+    <section class="<%= card %>" id="vector_jobs">
+      <div class="flex flex-wrap items-start justify-between gap-4">
+        <div class="flex items-center gap-3">
+          <span class="p-2 rounded-xl bg-emerald-100 text-emerald-700 dark:bg-emerald-900/40 dark:text-emerald-300"><%= icon "activity" %></span>
+          <div>
+            <h2 class="text-xl font-bold">Search vectors</h2>
+            <p class="text-sm text-gray-600 dark:text-gray-400">Embeddings used by vector and hybrid search.</p>
+          </div>
+        </div>
+        <% if @vectors.any? %>
+          <%= button_to missing_vectors_jobs_path, class: action_button, id: "queue_missing_vectors",
+            disabled: @vectors_missing.zero?, form: { data: { turbo_frame: "_top" } } do %>
+            <%= icon "refresh", classes: "w-4 h-4" %> Missing
+          <% end %>
+        <% end %>
+      </div>
+
+      <% if @vectors.any? %>
+        <dl class="mt-6 grid grid-cols-2 sm:grid-cols-4 gap-4 text-center">
+          <div id="vectors_missing">
+            <dt class="text-sm text-gray-600 dark:text-gray-400">Missing</dt>
+            <dd class="text-2xl font-bold"><%= @vectors_missing %></dd>
+          </div>
+          <% unless @vector_jobs_waiting.nil? %>
+            <div id="vectors_waiting">
+              <dt class="text-sm text-gray-600 dark:text-gray-400">Queued (all users)</dt>
+              <dd class="text-2xl font-bold text-amber-600 dark:text-amber-400"><%= @vector_jobs_waiting %></dd>
+            </div>
+          <% end %>
+        </dl>
+        <h3 class="mt-6 mb-2 text-sm font-semibold text-gray-700 dark:text-gray-300">Configured vectors</h3>
+        <ul class="flex flex-wrap gap-2 text-sm">
+          <% @vectors.labels.each do |label| %>
+            <li class="px-3 py-1 rounded-full bg-slate-100 dark:bg-slate-700"><%= label %></li>
+          <% end %>
+        </ul>
+      <% else %>
+        <p class="mt-4 text-sm text-gray-600 dark:text-gray-400">No search vectors are configured.</p>
+      <% end %>
+    </section>
+  <% end %>
+</div>

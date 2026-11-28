@@ -7,9 +7,12 @@ Rails.application.routes.draw do
     delete "/sign-out", to: "sessions#destroy", as: :sign_out
     resources :users, as: :library_users, only: [ :index, :show, :create, :update, :destroy ]
     resources :albums, only: [ :index, :show, :create, :destroy ] do
+      collection do
+        post :add_items
+      end
       member do
-        post :add_item
-        delete "items/:image_core_id", to: "albums#remove_item", as: :remove_item
+        get :picker
+        delete :remove_items
         post :share
         delete "shares/:library_user_id", to: "albums#unshare", as: :unshare
       end
@@ -28,6 +31,10 @@ Rails.application.routes.draw do
   resources :image_embeddings
   resources :image_tags
   resources :image_uploads, only: [ :new, :create ]
+
+  # Background work: description generation and search vectors
+  get "jobs", to: "jobs#index", as: :jobs
+  post "jobs/missing_vectors", to: "jobs#missing_vectors", as: :missing_vectors_jobs
 
   # Redirect /settings to /settings/tag_names (default settings page)
   get "/settings", to: redirect("/settings/tag_names")
@@ -57,12 +64,15 @@ Rails.application.routes.draw do
       post "description_receiver"
       post "status_receiver"
       post "bulk_generate_descriptions"
+      post "bulk_refresh_vectors"
+      post "bulk_destroy"
       get "bulk_operation_status"
       post "bulk_operation_cancel"
     end
     member do
       get "media"
       post "generate_description"
+      post "refresh_vectors"
       post "generate_stopper"
     end
   end

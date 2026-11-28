@@ -177,12 +177,12 @@ class MultiUserAccessTest < ActionDispatch::IntegrationTest
     assert_select "#index_image_cores img", count: 1
     get image_core_path(meme)
     assert_response :success
-    assert_select "a", text: "Edit details", count: 0
+    assert_select "#edit_meme, #delete_meme, #meme_more_button", count: 0
     assert_select "#image_core_detail_#{meme.id} form", count: 0
     get album_path(album)
     assert_response :success
     assert_select "#index_image_cores img", count: 1
-    delete remove_item_album_path(album, image_core_id: meme.id)
+    delete remove_items_album_path(album), params: { image_core_ids: [ meme.id ] }
     assert_response :forbidden
     get edit_image_core_path(meme)
     assert_response :not_found
@@ -203,13 +203,13 @@ class MultiUserAccessTest < ActionDispatch::IntegrationTest
     share = album.meme_album_shares.create!(library_user: editor, permission: "ro")
     sign_in(editor.email)
 
-    delete remove_item_album_path(album, image_core_id: meme.id)
+    delete remove_items_album_path(album), params: { image_core_ids: [ meme.id ] }
     assert_response :forbidden
 
     share.update!(permission: "rw")
     assert_no_difference "ImageCore.count" do
       assert_difference "MemeAlbumItem.count", -1 do
-        delete remove_item_album_path(album, image_core_id: meme.id)
+        delete remove_items_album_path(album), params: { image_core_ids: [ meme.id ] }
       end
     end
     assert_redirected_to album_path(album)
@@ -226,12 +226,83 @@ class MultiUserAccessTest < ActionDispatch::IntegrationTest
     get albums_path
     assert_select "#album_#{album.id}", text: /Favorites/
     get image_core_path(image_cores(:one))
-    assert_select "form#add_to_album_form[action=?]", add_item_album_path(album)
+    assert_select "#add_to_albums_button[data-dialog-id-param=album_picker_dialog]"
+    assert_select "#album_picker_dialog form[action=?] input[name='album_ids[]'][value=?]", add_items_albums_path, album.id.to_s
     assert_difference "album.meme_album_items.count", 1 do
-      post add_item_album_path(album), params: { image_core_id: image_cores(:one).id }
+      post add_items_albums_path, params: { album_ids: [ album.id ], image_core_ids: [ image_cores(:one).id ] }
     end
-    post add_item_album_path(album), params: { image_core_id: image_cores(:three).id }
-    assert_response :not_found
+    assert_no_difference "MemeAlbumItem.count" do
+      post add_items_albums_path, params: { album_ids: [ album.id ], image_core_ids: [ image_cores(:three).id ] }
+    end
+  end
+
+  test "add to albums puts selected memes into several writable albums and a new one" do
+    owner = LibraryUser.create!(email: "owner@example.com", role: "upload")
+    other = LibraryUser.create!(email: "other@example.com", role: "upload")
+    image_paths(:one).update_columns(library_user_id: owner.id)
+    image_paths(:two).update_columns(library_user_id: other.id)
+    own = owner.meme_albums.create!(name: "Mine")
+    writable = other.meme_albums.create!(name: "Team")
+    writable.meme_album_shares.create!(library_user: owner, permission: "rw")
+    readable = other.meme_albums.create!(name: "Look only")
+    readable.meme_album_shares.create!(library_user: owner, permission: "ro")
+    sign_in(owner.email)
+
+    get root_path
+    assert_select "#selection_add_to_album[data-dialog-id-param=album_picker_dialog]"
+    assert_select "#album_picker_list input[value=?]", writable.id.to_s
+    assert_select "#album_picker_list input[value=?]", readable.id.to_s, count: 0
+
+    mine = [ image_cores(:one), image_cores(:two) ]
+    post add_items_albums_path, params: {
+      album_ids: [ own.id, writable.id, readable.id ],
+      image_core_ids: mine.map(&:id) + [ image_cores(:three).id ],
+      new_album_name: "Fresh"
+    }
+
+    fresh = owner.meme_albums.find_by!(name: "Fresh")
+    [ own, writable, fresh ].each { |album| assert_equal mine.map(&:id).sort, album.image_cores.ids.sort }
+    assert_empty readable.image_cores
+  end
+
+  test "album page manages memes, sharing and selection removal" do
+    owner = LibraryUser.create!(email: "owner@example.com", role: "upload")
+    friend = LibraryUser.create!(email: "friend@example.com", role: "upload")
+    image_paths(:one).update_columns(library_user_id: owner.id)
+    album = owner.meme_albums.create!(name: "Favorites")
+    album.meme_album_items.create!(image_core: image_cores(:one))
+    album.meme_album_items.create!(image_core: image_cores(:two))
+    sign_in(owner.email)
+
+    get album_path(album)
+    assert_select "#add_memes_button"
+    assert_select "#share_album_button"
+    assert_select "form button#delete_album"
+    assert_select "#selection_bar form[action=?]", remove_items_album_path(album)
+    assert_select "#share_user_select option[value=?]", friend.id.to_s
+    assert_select "#index_image_cores a[href=?]", image_core_path(image_cores(:one), album_id: album.id)
+
+    get image_core_path(image_cores(:one), album_id: album.id)
+    assert_select "#back_to_memes[href=?]", album_path(album)
+    assert_select "#previous_meme[href=?]", image_core_path(image_cores(:two), album_id: album.id) if image_cores(:two).id > image_cores(:one).id
+    assert_select "#next_meme[href=?]", image_core_path(image_cores(:two), album_id: album.id) if image_cores(:two).id < image_cores(:one).id
+
+    album.meme_album_items.find_by!(image_core: image_cores(:two)).destroy!
+    get picker_album_path(album), headers: { "Turbo-Frame" => "album_picker" }
+    assert_select "turbo-frame#album_picker [data-meme-id=?]", image_cores(:two).id.to_s
+    assert_select "turbo-frame#album_picker [data-meme-id=?]", image_cores(:one).id.to_s, count: 0
+    get picker_album_path(album, q: "no match at all")
+    assert_select "[data-selection-target=item]", count: 0
+
+    post share_album_path(album), params: { library_user_id: friend.id, permission: "rw" }
+    assert_equal "rw", album.meme_album_shares.find_by!(library_user: friend).permission
+    post share_album_path(album), params: { library_user_id: friend.id, permission: "ro" }
+    assert_equal "ro", album.meme_album_shares.find_by!(library_user: friend).permission
+    get album_path(album)
+    assert_select "#album_share_#{friend.id} select option[selected][value=ro]"
+
+    delete remove_items_album_path(album), params: { image_core_ids: [ image_cores(:one).id ] }
+    assert_empty album.reload.image_cores
   end
 
   test "media is served from the private media root only to users who can see it" do

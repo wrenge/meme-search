@@ -81,7 +81,7 @@ export class ImageCoresPage {
    * Click "Edit details" button on show page
    */
   async clickEditDetails(): Promise<void> {
-    const button = this.page.getByRole('link', { name: 'Edit details' });
+    const button = this.page.locator('#edit_meme');
     await button.click();
     await this.page.waitForLoadState('networkidle');
   }
@@ -91,7 +91,7 @@ export class ImageCoresPage {
    * Note: This will trigger a confirmation dialog that must be handled separately
    */
   async clickDelete(): Promise<void> {
-    const button = this.page.getByRole('button', { name: 'Delete' });
+    const button = this.page.locator('#delete_meme');
     await button.click();
     await this.page.waitForLoadState('networkidle');
   }
@@ -100,7 +100,7 @@ export class ImageCoresPage {
    * Click "Back to memes" button
    */
   async clickBackToMemes(): Promise<void> {
-    const button = this.page.getByRole('link', { name: 'Back to memes' });
+    const button = this.page.locator('#back_to_memes');
     await button.click();
     await this.page.waitForLoadState('networkidle');
   }

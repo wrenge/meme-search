@@ -1,60 +1,131 @@
-<div class="flex flex-col content-center items-center justify-center w-full h-full">
-  <div class="mb-6 text-center">
-    <h1 class="text-4xl font-bold bg-gradient-to-r from-indigo-600 to-purple-600 bg-clip-text text-transparent dark:from-indigo-400 dark:to-purple-400"><%= @album.name %></h1>
-    <p class="text-gray-600 dark:text-gray-400 mt-2">
-      <%= @album.library_user_id == current_library_user.id ? "Your album" : "Shared by #{@album.library_user.email}" %>
-      · <%= pluralize(@memes.size, "meme") %>
-    </p>
+<div class="w-full" data-controller="view-switcher selection dialog">
+  <!-- Top bar -->
+  <div class="w-full max-w-5xl mx-auto mb-4 flex flex-wrap items-center justify-between gap-3" id="album_toolbar">
+    <div class="flex items-center gap-2 min-w-0">
+      <%= icon_link "arrow-left", "Back to albums", albums_path, id: "back_to_albums" %>
+      <div class="min-w-0">
+        <h1 class="text-3xl font-bold truncate bg-gradient-to-r from-indigo-600 to-purple-600 bg-clip-text text-transparent dark:from-indigo-400 dark:to-purple-400"><%= @album.name %></h1>
+        <p class="text-sm text-gray-600 dark:text-gray-400">
+          <%= @owner ? "Your album" : "Shared by #{@album.library_user.email}" %>
+          · <%= pluralize(@memes.size, "meme") %>
+        </p>
+      </div>
+    </div>
+    <div class="flex items-center gap-1">
+      <% if @writable %>
+        <%= icon_button "image-plus", "Add memes", id: "add_memes_button",
+          data: { action: "dialog#open", dialog_id_param: "add_memes_dialog" } %>
+      <% end %>
+      <% if @shares %>
+        <%= icon_button "share", "Share album", id: "share_album_button",
+          data: { action: "dialog#open", dialog_id_param: "share_album_dialog" } %>
+        <%= icon_button_to "trash", "Delete album", album_path(@album), method: :delete, id: "delete_album", form_class: "inline-flex",
+          form: { data: { turbo_confirm: "Delete this album? Memes stay in their libraries." } } %>
+      <% end %>
+    </div>
   </div>
 
-  <% if @owned_memes&.any? %>
-    <%= render "shared/glass_card", extra_classes: "mb-8 w-full max-w-3xl" do %>
-      <%= form_with url: add_item_album_path(@album), class: "flex flex-wrap items-end gap-4" do |form| %>
-        <div class="flex-1 min-w-48">
-          <%= form.label :image_core_id, "Add a meme from your library", class: "mb-1 block text-sm font-semibold text-gray-700 dark:text-gray-300" %>
-          <%= form.collection_select :image_core_id, @owned_memes, :id, :name, {}, class: library_input_classes %>
-        </div>
-        <%= form.submit "Add to album", class: primary_button_classes %>
-      <% end %>
+  <% if @writable %>
+    <%= render "shared/selection_bar" do %>
+      <%= icon_button_to "image-minus", "Remove from album", remove_items_album_path(@album), method: :delete,
+        id: "selection_remove_from_album", form_class: "inline-flex",
+        form: { data: { action: "submit->selection#fillIds", turbo_confirm: "Remove the selected memes from this album? They stay in their libraries." } } %>
     <% end %>
   <% end %>
 
-  <div data-controller="view-switcher" class="w-full">
-    <% if @memes.present? %>
-      <div class="flex justify-center mb-6">
-        <%= render "image_cores/view_switcher_button" %>
-      </div>
-      <%= render "image_cores/meme_views", memes: @memes, writable_album: (@album if @writable) %>
-    <% else %>
-      <p class="mt-8 text-center text-gray-600 dark:text-gray-400">This album is empty.</p>
-    <% end %>
-  </div>
+  <% if @memes.present? %>
+    <div class="flex justify-center mb-6">
+      <%= render "image_cores/view_switcher_button" %>
+    </div>
+    <%= render "image_cores/meme_views", memes: @memes, selectable: @writable, link_params: { album_id: @album.id } %>
+  <% else %>
+    <p class="mt-8 text-center text-gray-600 dark:text-gray-400">This album is empty.</p>
+  <% end %>
 
-  <% if @album.library_user_id == current_library_user.id && upload_allowed? %>
-    <%= render "shared/glass_card", extra_classes: "mt-8 w-full max-w-3xl" do %>
-      <h2 class="mb-4 text-2xl font-bold text-slate-800 dark:text-white">Share album</h2>
-      <%= form_with url: share_album_path(@album), class: "flex flex-wrap items-end gap-4" do |form| %>
-        <div class="flex-1 min-w-48">
-          <%= form.label :email, "Approved user's email", class: "mb-1 block text-sm font-semibold text-gray-700 dark:text-gray-300" %>
-          <%= form.email_field :email, required: true, class: library_input_classes %>
+  <% if @writable %>
+    <!-- Add memes window -->
+    <dialog id="add_memes_dialog" data-action="click->dialog#backdrop"
+      class="w-full max-w-4xl rounded-3xl p-0 bg-white dark:bg-slate-800 text-slate-800 dark:text-white shadow-2xl backdrop:bg-black/60">
+      <div class="flex flex-col max-h-[85vh]" data-controller="selection" data-selection-always-value="true">
+        <div class="flex items-center justify-between gap-3 px-6 pt-5">
+          <h2 class="text-xl font-bold truncate">Add memes to <%= @album.name %></h2>
+          <%= icon_button "x", "Close", data: { action: "dialog#close" } %>
         </div>
-        <div>
-          <%= form.label :permission, "Access", class: "mb-1 block text-sm font-semibold text-gray-700 dark:text-gray-300" %>
-          <%= form.select :permission, [["Read-only", "ro"], ["Read and write", "rw"]], {}, class: library_input_classes %>
-        </div>
-        <%= form.submit "Save access", class: primary_button_classes %>
-      <% end %>
-
-      <ul class="mt-6 space-y-3" id="album_shares">
-        <% @album.meme_album_shares.includes(:library_user).each do |share| %>
-          <li class="flex flex-wrap items-center justify-between gap-3 border-b border-gray-200 pb-3 dark:border-gray-700">
-            <span><%= share.library_user.email %> (<%= share.permission.upcase %>)</span>
-            <%= button_to "Revoke", unshare_album_path(@album, library_user_id: share.library_user_id), method: :delete, class: secondary_button_classes %>
-          </li>
+        <%= form_with url: picker_album_path(@album), method: :get, class: "px-6 pt-4",
+          data: { turbo_frame: "album_picker", controller: "debounce", debounce_target: "form" } do |form| %>
+          <label class="relative block">
+            <span class="sr-only">Search your memes</span>
+            <span class="absolute inset-y-0 left-3 flex items-center text-gray-400"><%= icon "search", classes: "w-4 h-4" %></span>
+            <%= form.search_field :q, placeholder: "Search your memes by name or description", autocomplete: "off", autofocus: true,
+              id: "album_picker_query", data: { action: "input->debounce#search" },
+              class: "w-full pl-9 pr-3 py-2 rounded-xl border border-gray-300 dark:border-gray-600 bg-white dark:bg-slate-700" %>
+          </label>
         <% end %>
-      </ul>
-      <%= button_to "Delete album", album_path(@album), method: :delete, class: delete_button_classes,
-        form_class: "mt-6", form: { data: { turbo_confirm: "Delete this album? Memes stay in their libraries." } } %>
-    <% end %>
+        <turbo-frame id="album_picker" src="<%= picker_album_path(@album) %>" loading="lazy" class="block flex-1 overflow-y-auto px-6 py-4 min-h-48">
+          <p class="text-sm text-gray-500 dark:text-gray-400">Loading…</p>
+        </turbo-frame>
+        <%= form_with url: add_items_albums_path, id: "add_memes_form", class: "flex items-center justify-between gap-3 px-6 pb-5 pt-2 border-t border-gray-200/60 dark:border-gray-700/60",
+          data: { action: "submit->selection#fillIds" } do |form| %>
+          <%= hidden_field_tag "album_ids[]", @album.id, id: nil %>
+          <span data-selection-target="count" class="text-sm font-semibold">0 selected</span>
+          <span class="flex gap-2">
+            <%= button_tag "Cancel", type: "button", data: { action: "dialog#close" }, class: "px-4 py-2 rounded-xl hover:bg-slate-100 dark:hover:bg-slate-700" %>
+            <%= form.submit "Add selected", class: "px-4 py-2 rounded-xl text-white font-semibold bg-indigo-600 hover:bg-indigo-700 cursor-pointer" %>
+          </span>
+        <% end %>
+      </div>
+    </dialog>
+  <% end %>
+
+  <% if @shares %>
+    <!-- Share window -->
+    <dialog id="share_album_dialog" data-action="click->dialog#backdrop"
+      class="w-full max-w-lg rounded-3xl p-0 bg-white dark:bg-slate-800 text-slate-800 dark:text-white shadow-2xl backdrop:bg-black/60">
+      <div class="flex items-center justify-between px-6 pt-5">
+        <h2 class="text-xl font-bold">Share album</h2>
+        <%= icon_button "x", "Close", data: { action: "dialog#close" } %>
+      </div>
+      <div class="px-6 py-4 space-y-6">
+        <% access_options = [ [ "Can view", "ro" ], [ "Can edit", "rw" ] ] %>
+        <% field_classes = "pl-3 pr-9 py-2 rounded-xl border border-gray-300 dark:border-gray-600 bg-white dark:bg-slate-700" %>
+        <% if @share_candidates.any? %>
+          <%= form_with url: share_album_path(@album), id: "share_album_form", class: "flex flex-wrap items-end gap-2" do |form| %>
+            <label class="flex-1 min-w-48">
+              <span class="block mb-1 text-sm font-semibold text-gray-700 dark:text-gray-300">User</span>
+              <%= select_tag :library_user_id, options_from_collection_for_select(@share_candidates, :id, :email),
+                id: "share_user_select", class: "w-full #{field_classes}" %>
+            </label>
+            <label>
+              <span class="block mb-1 text-sm font-semibold text-gray-700 dark:text-gray-300">Access</span>
+              <%= select_tag :permission, options_for_select(access_options, "ro"), id: "share_permission_select", class: field_classes %>
+            </label>
+            <%= form.submit "Share", class: "px-4 py-2 rounded-xl text-white font-semibold bg-indigo-600 hover:bg-indigo-700 cursor-pointer" %>
+          <% end %>
+        <% else %>
+          <p class="text-sm text-gray-600 dark:text-gray-400">Every approved user already has access.</p>
+        <% end %>
+
+        <div>
+          <h3 class="mb-2 text-sm font-semibold text-gray-700 dark:text-gray-300">People with access</h3>
+          <% if @shares.empty? %>
+            <p class="text-sm text-gray-600 dark:text-gray-400">Only you.</p>
+          <% end %>
+          <ul class="space-y-2" id="album_shares">
+            <% @shares.each do |share| %>
+              <li class="flex items-center gap-2" id="album_share_<%= share.library_user_id %>">
+                <span class="flex-1 truncate"><%= share.library_user.email %></span>
+                <%= form_with url: share_album_path(@album) do %>
+                  <%= hidden_field_tag :library_user_id, share.library_user_id, id: nil %>
+                  <%= select_tag :permission, options_for_select(access_options, share.permission), id: nil,
+                    aria: { label: "Access for #{share.library_user.email}" }, onchange: "this.form.requestSubmit()", class: field_classes %>
+                <% end %>
+                <%= icon_button_to "x", "Revoke access", unshare_album_path(@album, library_user_id: share.library_user_id),
+                  method: :delete, form_class: "inline-flex" %>
+              </li>
+            <% end %>
+          </ul>
+        </div>
+      </div>
+    </dialog>
   <% end %>
 </div>

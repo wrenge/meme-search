@@ -10,6 +10,7 @@
         <% links << ["Search memes", search_image_cores_path, "search_memes", current_page?(search_image_cores_path)] %>
         <% links << ["Upload", new_image_upload_path, "upload_images", current_page?(new_image_upload_path)] if upload_allowed? %>
         <% links << ["Albums", albums_path, "albums", controller_name == "albums"] if multi_user? %>
+        <% links << ["Jobs", jobs_path, "jobs", controller_name == "jobs"] if upload_allowed? %>
         <% links << ["Settings", settings_tag_names_path, "settings", request.path.start_with?("/settings")] if upload_allowed? %>
         <% links << ["Users", library_users_path, "library_users", controller_name == "users"] if multi_user? && admin_allowed? %>
         <% links << ["About", about_path, "about", current_page?(about_path)] %>

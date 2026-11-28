@@ -5,7 +5,7 @@ require "json"
 class ImageCoresController < ApplicationController
   rate_limit to: 20, within: 1.minute, only: [ :search ], with: -> { redirect_to root_path, alert: "Too many requests. Please try again" }
   before_action :set_visible_image_core, only: %i[ show media ]
-  before_action :set_image_core, only: %i[ edit update destroy generate_description generate_stopper ]
+  before_action :set_image_core, only: %i[ edit update destroy generate_description generate_stopper refresh_vectors ]
   skip_before_action :verify_authenticity_token, only: [ :description_receiver, :status_receiver ]
   skip_before_action :require_library_access, only: [ :description_receiver, :status_receiver ]
 
@@ -136,25 +136,12 @@ class ImageCoresController < ApplicationController
   end
 
   def bulk_generate_descriptions
-    # Get filtered image cores based on current filter params
-    image_cores = get_filtered_image_cores(owned_memes)
-
-    # Filter images to generate descriptions for.
-    # Include not_started and done images that have a blank description.
-    # not_started images with a non-blank description were manually described by
-    # the user (the update action sets a description without changing status), so
-    # they are excluded to avoid overwriting manual descriptions.
-    # Explicitly exclude in_queue/processing/removing/failed — failed images
-    # were previously matched by "description IS NULL" since fail_with_error!
-    # never sets the description, causing them to be silently requeued and fail again.
-    base_scope = image_cores.where(status: [ :not_started, :done ])
-      .where("description IS NULL OR description = ?", "")
-
     images_without_descriptions =
-      if params[:include_failed] == "1"
-        base_scope.or(image_cores.where(status: :failed))
+      if params[:image_core_ids].present?
+        # Explicit selection: (re)generate every selected meme that is not already being processed.
+        owned_memes.where(id: id_list_param(:image_core_ids)).where.not(status: [ :in_queue, :processing, :removing ])
       else
-        base_scope
+        filtered_memes_needing_descriptions
       end
 
     configuration = ImageDescriptionProviders::Configuration.current
@@ -202,19 +189,33 @@ class ImageCoresController < ApplicationController
       end
     end
 
-    respond_to do |format|
-      notices = []
-      notices << "Queued #{queued_count} images for description generation." if queued_count > 0
-      notices << "No images needed description generation." if notices.empty? && failed_count == 0
-      flash[:notice] = notices.join(" ")
-      flash[:alert] = "Failed to queue #{failed_count} images." if failed_count > 0
-      format.html { redirect_to image_cores_path(
-        selected_tag_names: params[:selected_tag_names],
-        selected_path_names: params[:selected_path_names],
-        has_embeddings: params[:has_embeddings],
-        scope: (params[:scope] if multi_user?)
-      ) }
-    end
+    notices = []
+    notices << "Queued #{queued_count} images for description generation." if queued_count > 0
+    notices << "No images needed description generation." if notices.empty? && failed_count == 0
+    flash[:notice] = notices.join(" ")
+    flash[:alert] = "Failed to queue #{failed_count} images." if failed_count > 0
+    # Back to the page that asked (index with its filters, jobs page, album).
+    redirect_back_or_to image_cores_path(
+      selected_tag_names: params[:selected_tag_names],
+      selected_path_names: params[:selected_path_names],
+      has_embeddings: params[:has_embeddings],
+      scope: (params[:scope] if multi_user?)
+    ), status: :see_other
+  end
+
+  def bulk_refresh_vectors
+    ids = owned_memes.where(id: id_list_param(:image_core_ids)).pluck(:id)
+    ActiveJob.perform_all_later(ids.map { |id| RefreshImageVectorsJob.new(id, true) })
+    redirect_back_or_to root_path, notice: "Refreshing search vectors for #{helpers.pluralize(ids.size, "meme")}.", status: :see_other
+  end
+
+  def bulk_destroy
+    requested = id_list_param(:image_core_ids).uniq
+    memes = owned_memes.where(id: requested).to_a
+    memes.each(&:destroy!)
+    notice = "Deleted #{helpers.pluralize(memes.size, "meme")}."
+    notice += " Skipped #{requested.size - memes.size} you do not own." if memes.size < requested.size
+    redirect_back_or_to root_path, notice: notice, status: :see_other
   end
 
   def bulk_operation_status
@@ -226,7 +227,12 @@ class ImageCoresController < ApplicationController
 
   def bulk_operation_cancel
     operation = owned_bulk_operations.current
-    return render json: { error: "No bulk operation in progress" }, status: :not_found unless operation
+    unless operation
+      return respond_to do |format|
+        format.html { redirect_back_or_to jobs_path, alert: "No bulk operation in progress.", status: :see_other }
+        format.json { render json: { error: "No bulk operation in progress" }, status: :not_found }
+      end
+    end
 
     in_queue_images = operation.image_cores.where(status: ImageCore.statuses[:in_queue])
     cancelled_count = 0
@@ -253,7 +259,10 @@ class ImageCoresController < ApplicationController
 
     operation.cancel!
 
-    render json: { cancelled_count: cancelled_count }
+    respond_to do |format|
+      format.html { redirect_back_or_to jobs_path, notice: "Cancelled #{cancelled_count} waiting memes.", status: :see_other }
+      format.json { render json: { cancelled_count: cancelled_count } }
+    end
   end
 
   def search
@@ -319,10 +328,18 @@ class ImageCoresController < ApplicationController
   end
 
   # GET /image_cores/1
+  # album_id (optional): browse with the arrows inside that album instead of the whole library.
   def show
-    return unless multi_user? && owns_meme?(@image_core)
+    @album = current_library_user.accessible_albums.find_by(id: params[:album_id]) if multi_user? && params[:album_id].present?
+    @album = nil unless @album&.meme_album_items&.exists?(image_core_id: @image_core.id)
+    @previous_meme, @next_meme = meme_neighbors
+    @vector_entries = ImageVectors.new.entries(@image_core)
+  end
 
-    @writable_albums = current_library_user.accessible_albums.order(:name).select { |album| album.writable_by?(current_library_user) }
+  # POST /image_cores/1/refresh_vectors
+  def refresh_vectors
+    RefreshImageVectorsJob.perform_later(@image_core.id, true)
+    redirect_back_or_to @image_core, notice: "Refreshing search vectors.", status: :see_other
   end
 
   # GET /image_cores/1/media
@@ -336,7 +353,7 @@ class ImageCoresController < ApplicationController
     return head :not_found unless %w[image/jpeg image/png image/webp image/gif].include?(mime)
 
     response.headers["X-Content-Type-Options"] = "nosniff"
-    send_file file, type: mime, disposition: "inline", filename: @image_core.name
+    send_file file, type: mime, disposition: params[:download].present? ? "attachment" : "inline", filename: @image_core.name
   rescue Errno::ENOENT, Errno::EACCES, Errno::ELOOP
     head :not_found
   end
@@ -422,8 +439,39 @@ class ImageCoresController < ApplicationController
       configuration.provider
     end
 
+    # Index filters, restricted to memes without a description.
+    def filtered_memes_needing_descriptions
+      image_cores = get_filtered_image_cores(owned_memes)
+      # Include not_started and done images that have a blank description.
+      # not_started images with a non-blank description were manually described by
+      # the user (the update action sets a description without changing status), so
+      # they are excluded to avoid overwriting manual descriptions.
+      # Explicitly exclude in_queue/processing/removing/failed — failed images
+      # were previously matched by "description IS NULL" since fail_with_error!
+      # never sets the description, causing them to be silently requeued and fail again.
+      base_scope = image_cores.where(status: [ :not_started, :done ])
+        .where("description IS NULL OR description = ?", "")
+      params[:include_failed] == "1" ? base_scope.or(image_cores.where(status: :failed)) : base_scope
+    end
+
+    # Newer and older neighbours in the order of the index page (or of the album).
+    def meme_neighbors
+      if @album
+        scope = @album.image_cores
+        newer = scope.where("image_cores.id > ?", @image_core.id).reorder("image_cores.id ASC").first
+        older = scope.where("image_cores.id < ?", @image_core.id).reorder("image_cores.id DESC").first
+      else
+        key = [ @image_core.updated_at, @image_core.id ]
+        newer = visible_memes.where("(image_cores.updated_at, image_cores.id) > (?, ?)", *key)
+          .reorder("image_cores.updated_at ASC, image_cores.id ASC").first
+        older = visible_memes.where("(image_cores.updated_at, image_cores.id) < (?, ?)", *key)
+          .reorder("image_cores.updated_at DESC, image_cores.id DESC").first
+      end
+      [ newer, older ]
+    end
+
     def get_filtered_image_cores(base, filter_params = params)
-      image_cores = base.order(updated_at: :desc)
+      image_cores = base.order(updated_at: :desc, id: :desc)
 
       selected_tag_names = list_param(filter_params[:selected_tag_names])
       image_cores = image_cores.with_selected_tag_names(selected_tag_names) if selected_tag_names.any?

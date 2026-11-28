@@ -18,7 +18,7 @@ module LibraryAccess
     before_action :prevent_private_caching
     before_action :require_library_access
     helper_method :multi_user?, :current_library_user, :upload_allowed?, :admin_allowed?,
-      :owns_meme?, :owned_tag_names, :owned_image_paths
+      :owns_meme?, :owned_tag_names, :owned_image_paths, :owned_bulk_operations, :writable_albums
   end
 
   private
@@ -98,6 +98,11 @@ module LibraryAccess
 
   def owned_bulk_operations
     multi_user? ? current_library_user.image_description_bulk_operations : ImageDescriptionBulkOperation.all
+  end
+
+  # Albums the viewer may add memes to (multi-user only).
+  def writable_albums
+    multi_user? ? current_library_user.writable_albums.includes(:library_user).order(:name) : MemeAlbum.none
   end
 
   def album_scoped_memes(scope)

@@ -39,6 +39,19 @@ class ImageCoresControllerBulkTest < ActionDispatch::IntegrationTest
   # PHASE 1: Core Functionality Tests
   # =============================================================================
 
+  test "bulk_generate_descriptions with selected ids regenerates them even with descriptions" do
+    described = setup_bulk_test_images(count: 2, with_descriptions: true, status: 3)
+    setup_bulk_test_images(count: 2, with_descriptions: false)
+
+    mock_python_service_success do
+      post bulk_generate_descriptions_image_cores_url, params: { image_core_ids: described.map(&:id) }
+    end
+
+    operation = current_bulk_operation
+    assert_equal 2, operation.total_count
+    assert_equal described.map(&:id).sort, operation_image_ids(operation).sort
+  end
+
   # Test 1.1: Basic queuing functionality
   test "bulk_generate_descriptions should queue all images without descriptions" do
     # Setup: Create 3 images without descriptions, 2 with descriptions

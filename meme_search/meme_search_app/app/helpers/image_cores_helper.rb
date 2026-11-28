@@ -10,4 +10,11 @@ module ImageCoresHelper
     absolute_path = "#{request.protocol}#{request.host_with_port}/#{full_path}"
     return absolute_path, image_name
   end
+
+  # Whether any search vector kind is configured (offers "Refresh vectors").
+  def search_vectors_enabled?
+    return @search_vectors_enabled if defined?(@search_vectors_enabled)
+
+    @search_vectors_enabled = ImageVectors.new.any?
+  end
 end

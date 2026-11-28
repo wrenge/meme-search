@@ -9,8 +9,10 @@ export default class extends Controller {
 
   toggle(event) {
     event.stopPropagation();
+    this.trigger = event.currentTarget;
     if (this.menuTarget.classList.contains("hidden")) {
       this.menuTarget.classList.remove("hidden");
+      this.trigger.setAttribute("aria-expanded", "true");
       document.addEventListener("click", this.closeOnOutsideClick);
     } else {
       this.close();
@@ -19,6 +21,7 @@ export default class extends Controller {
 
   close() {
     this.menuTarget.classList.add("hidden");
+    this.trigger?.setAttribute("aria-expanded", "false");
     document.removeEventListener("click", this.closeOnOutsideClick);
   }
 

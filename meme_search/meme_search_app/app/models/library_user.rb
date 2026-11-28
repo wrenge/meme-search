@@ -50,6 +50,13 @@ class LibraryUser < ApplicationRecord
     ImageCore.where(image_path_id: image_paths.select(:id)).or(album_memes(include_shared: true))
   end
 
+  # Albums this user may add memes to or remove memes from.
+  def writable_albums
+    return MemeAlbum.none unless can_upload?
+
+    MemeAlbum.where(library_user_id: id).or(MemeAlbum.where(id: meme_album_shares.rw.select(:meme_album_id)))
+  end
+
   def album_memes(include_shared: false)
     albums = include_shared ? accessible_albums : meme_albums
     items = MemeAlbumItem.where(meme_album_id: albums.select(:id))

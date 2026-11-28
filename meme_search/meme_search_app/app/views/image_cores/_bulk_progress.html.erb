@@ -1,4 +1,4 @@
-<% bulk_operation_active = ImageDescriptionBulkOperation.active.exists? %>
+<% bulk_operation_active = owned_bulk_operations.active.exists? %>
 <div
   data-controller="bulk-progress"
   data-bulk-progress-operation-active-value="<%= bulk_operation_active %>"
